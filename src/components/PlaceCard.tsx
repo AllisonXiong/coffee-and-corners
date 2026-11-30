@@ -1,0 +1,205 @@
+import { ExternalLink, Trash2, X } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { useI18n } from "@/lib/i18n";
+import type { Member, Place, Visit, VisitPatch } from "@/lib/map-data";
+import { cafeIconSvg, marshmallowSvg, svgUrl } from "@/lib/marker-art";
+import { placeStatus } from "@/lib/status";
+
+const slotClasses = {
+  1: "bg-me text-me-foreground border-me",
+  2: "bg-partner text-partner-foreground border-partner",
+} as const;
+
+function todayLocal(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export function PlaceCard({
+  place,
+  visits,
+  members,
+  userId,
+  onSetVisit,
+  onRemove,
+  onClose,
+}: {
+  place: Place;
+  visits: Visit[];
+  members: Member[];
+  userId: string;
+  onSetVisit: (patch: VisitPatch) => void;
+  onRemove: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const visitOf = (member: Member | undefined) =>
+    member ? visits.find((v) => v.place_id === place.id && v.user_id === member.user_id) : undefined;
+  const first = members.find((m) => m.slot === 1);
+  const second = members.find((m) => m.slot === 2);
+  const status = placeStatus(visitOf(first)?.visited ?? false, visitOf(second)?.visited ?? false);
+  const mine = visits.find((v) => v.place_id === place.id && v.user_id === userId);
+  const iVisited = mine?.visited ?? false;
+
+  const [note, setNote] = useState(mine?.note ?? "");
+  useEffect(() => {
+    setNote(mine?.note ?? "");
+  }, [place.id, mine?.note]);
+
+  const mapsQuery = place.address ? `${place.name} ${place.address}` : `${place.lat},${place.lng}`;
+  const subtitle = place.kind === "city" ? place.country : place.address;
+
+  return (
+    <section
+      aria-label={place.name}
+      className="pointer-events-auto relative mx-auto w-full max-w-lg rounded-t-3xl border-2 border-b-0 border-dashed border-border bg-card p-5 pb-6 shadow-soft sm:mb-4 sm:rounded-3xl sm:border-b-2"
+    >
+      <span className="washi" aria-hidden />
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3">
+        {place.kind === "cafe" ? (
+          <span className="relative mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-secondary">
+            <img
+              src={svgUrl(cafeIconSvg(place.brand === "blue_bottle" ? "blue_bottle" : "other", status))}
+              alt=""
+              className="h-8 w-8"
+            />
+            {status === "both" && (
+              <img src={svgUrl(marshmallowSvg)} alt="" className="absolute -top-1.5 -right-1.5 h-6 w-6" />
+            )}
+          </span>
+        ) : (
+          <span className="mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-secondary text-2xl">
+            ✈️
+          </span>
+        )}
+        <div className="min-w-0">
+          <h2 className="truncate font-display text-2xl font-semibold">{place.name}</h2>
+          {subtitle && <p className="truncate text-sm text-muted-foreground">{subtitle}</p>}
+          {place.kind === "cafe" && (
+            <a
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-accent-foreground underline decoration-dotted underline-offset-4"
+            >
+              {t("openInGoogleMaps")} <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t("cancel")}
+          className="shrink-0 rounded-full p-2 text-muted-foreground hover:bg-secondary"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        {([1, 2] as const).map((slot) => {
+          const member = members.find((m) => m.slot === slot);
+          const visit = visitOf(member);
+          const visited = visit?.visited ?? false;
+          const isMe = member?.user_id === userId;
+          const base =
+            "flex min-h-16 flex-col items-center justify-center rounded-2xl border-2 px-3 py-2 text-center transition-all";
+          const look = visited
+            ? slotClasses[slot]
+            : "border-unvisited-border bg-unvisited text-muted-foreground";
+          const body = (
+            <>
+              <span className="font-display text-2xl leading-none font-semibold">
+                {member?.letter ?? "?"}
+              </span>
+              <span className="mt-1 text-xs font-semibold">
+                {!member
+                  ? t("waitingPartner")
+                  : isMe
+                    ? t("iveBeen")
+                    : visited
+                      ? t("theyveBeen")
+                      : t("notYet")}
+              </span>
+            </>
+          );
+          return isMe ? (
+            <button
+              key={slot}
+              type="button"
+              aria-pressed={visited}
+              onClick={() =>
+                onSetVisit(
+                  visited || mine?.visited_on
+                    ? { visited: !visited }
+                    : { visited: true, visited_on: todayLocal() },
+                )
+              }
+              className={`${base} ${look} cursor-pointer hover:scale-[1.02] active:scale-95`}
+            >
+              {body}
+            </button>
+          ) : (
+            <div key={slot} aria-disabled className={`${base} ${look} border-dashed opacity-90`}>
+              {body}
+            </div>
+          );
+        })}
+      </div>
+
+      {iVisited && (
+        <div className="mt-4 grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)]">
+          <label className="block text-xs font-semibold text-muted-foreground">
+            {t("date")}
+            <input
+              type="date"
+              value={mine?.visited_on ?? ""}
+              onChange={(e) => onSetVisit({ visited: true, visited_on: e.target.value || null })}
+              className="mt-1 block h-10 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground"
+            />
+          </label>
+          <label className="block text-xs font-semibold text-muted-foreground">
+            {t("note")}
+            <textarea
+              value={note}
+              maxLength={1000}
+              rows={2}
+              onChange={(e) => setNote(e.target.value)}
+              onBlur={() => {
+                if (note !== (mine?.note ?? "")) onSetVisit({ visited: true, note: note || null });
+              }}
+              placeholder={t("notePlaceholder")}
+              className="mt-1 block w-full resize-none rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground"
+            />
+          </label>
+        </div>
+      )}
+
+      {members
+        .filter((m) => m.user_id !== userId)
+        .map((m) => {
+          const visit = visitOf(m);
+          if (!visit?.visited || (!visit.visited_on && !visit.note)) return null;
+          return (
+            <p key={m.id} className="mt-3 rounded-xl bg-secondary px-3 py-2 text-sm">
+              <span className="font-display font-semibold">{m.letter}</span>
+              {visit.visited_on && <span className="text-muted-foreground"> · {visit.visited_on}</span>}
+              {visit.note && <span> · {visit.note}</span>}
+            </p>
+          );
+        })}
+
+      <button
+        type="button"
+        onClick={() => {
+          if (window.confirm(t("removeConfirm"))) onRemove();
+        }}
+        className="mt-4 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-destructive"
+      >
+        <Trash2 className="h-3.5 w-3.5" /> {t("remove")}
+      </button>
+    </section>
+  );
+}

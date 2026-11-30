@@ -28,3 +28,14 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- Members are identified by `map_members.slot` (1 = map creator, 2 = joiner), never by their letter: colors and café icons key off the slot so letters can change freely.
+- Visit-status rules (place status, label, country color) live only in `src/lib/status.ts` and are covered by `src/test/status.test.ts`: one source for map, cards and stats.
+- Maps are created and joined only through the `create_map` / `join_map` database functions: they enforce the two-member limit; there are no insert policies on `maps` or `map_members`.
+- Un-visiting sets `visits.visited = false` and removing a place sets `places.archived = true`; rows are never deleted, because realtime delete events cannot be filtered per map.
+- The browser reads and writes through the Supabase client under RLS (`src/lib/map-data.ts`); no server functions are needed for map data.
+- `src/components/WorldMap.tsx` is the only module that imports maplibre-gl and is loaded with `React.lazy`: the library touches the browser at import time.
+- Café markers are canvas-drawn images registered with the map (`src/lib/marker-art.ts`) so they can cluster; city pins are DOM markers so they can use the web font.
+- UI strings go through `src/lib/i18n.tsx` (English and Simplified Chinese); add both languages for every new string.

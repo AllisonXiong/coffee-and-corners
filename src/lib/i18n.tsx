@@ -1,0 +1,199 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
+
+export type Lang = "en" | "zh";
+
+const en = {
+  appName: "Our Map",
+  tagline: "A little map of everywhere we've been",
+  coffee: "Coffee",
+  travel: "Travel",
+  add: "Add",
+  addCity: "Add a city",
+  addCafe: "Add a café",
+  searchCity: "Search for a city…",
+  searching: "Searching…",
+  noResults: "No cities found",
+  searchFailed: "City search isn't answering right now. Try again in a moment.",
+  typeToSearch: "Type at least 2 letters",
+  alreadyOnMap: "Already on your map",
+  cafeName: "Café name",
+  cafeNamePlaceholder: "e.g. Blue Bottle Hayes Valley",
+  address: "Address (optional)",
+  kindBlueBottle: "Blue Bottle",
+  kindOther: "Other café",
+  save: "Save",
+  cancel: "Cancel",
+  placingHint: "Tap or long-press the map to drop the café",
+  longPressTip: "Tip: long-press anywhere on the map to add a café",
+  iveBeen: "I've been",
+  theyveBeen: "has been",
+  notYet: "not yet",
+  date: "Date",
+  note: "Note",
+  notePlaceholder: "A little memory…",
+  openInGoogleMaps: "Open in Google Maps",
+  remove: "Remove from map",
+  removeConfirm: "Remove this place from your map?",
+  waitingPartner: "Waiting for your person",
+  blueBottle: "Blue Bottle",
+  otherCafes: "Other cafés",
+  cities: "Cities",
+  countries: "countries",
+  inviteCode: "Invite code",
+  inviteHint: "Share this code so your person can join",
+  copied: "Copied!",
+  copy: "Copy",
+  yourLetter: "Your letter",
+  language: "Language",
+  signOut: "Sign out",
+  signInTitle: "Welcome back, traveler",
+  signInBody: "Enter your email and we'll send you a magic link.",
+  email: "Email",
+  sendLink: "Send magic link",
+  sending: "Sending…",
+  checkInbox: "Check your inbox",
+  checkInboxBody: "We sent a sign-in link to {email}. Open it on this device.",
+  useAnotherEmail: "Use another email",
+  startTitle: "Start your shared map",
+  startBody: "Create a map for two, or join the one your person already made.",
+  createMap: "Create our map",
+  joinMap: "Join with a code",
+  pickLetter: "Your one-letter name",
+  codePlaceholder: "6-letter code",
+  create: "Create",
+  join: "Join",
+  errInvalidCode: "That code doesn't match any map.",
+  errMapFull: "That map already has two people.",
+  errLetterTaken: "Your person already uses that letter. Pick another.",
+  errInvalidLetter: "Use a single letter from A to Z.",
+  errGeneric: "Something went wrong. Please try again.",
+  loadFailed: "The map didn't load",
+  retry: "Try again",
+};
+
+type Key = keyof typeof en;
+
+const zh: Record<Key, string> = {
+  appName: "我们的地图",
+  tagline: "记录我们去过的每一个地方",
+  coffee: "咖啡",
+  travel: "旅行",
+  add: "添加",
+  addCity: "添加城市",
+  addCafe: "添加咖啡店",
+  searchCity: "搜索城市…",
+  searching: "搜索中…",
+  noResults: "没有找到城市",
+  searchFailed: "城市搜索暂时没有响应，请稍后再试。",
+  typeToSearch: "至少输入 2 个字符",
+  alreadyOnMap: "已经在地图上了",
+  cafeName: "店名",
+  cafeNamePlaceholder: "例如 Blue Bottle Hayes Valley",
+  address: "地址（选填）",
+  kindBlueBottle: "Blue Bottle",
+  kindOther: "其他咖啡店",
+  save: "保存",
+  cancel: "取消",
+  placingHint: "在地图上点击或长按来放置咖啡店",
+  longPressTip: "小提示：在地图上任意位置长按即可添加咖啡店",
+  iveBeen: "我去过",
+  theyveBeen: "去过",
+  notYet: "还没去",
+  date: "日期",
+  note: "备注",
+  notePlaceholder: "写一点小回忆…",
+  openInGoogleMaps: "在 Google 地图打开",
+  remove: "从地图移除",
+  removeConfirm: "要把这个地点从地图上移除吗？",
+  waitingPartner: "等 TA 加入",
+  blueBottle: "Blue Bottle",
+  otherCafes: "其他咖啡店",
+  cities: "城市",
+  countries: "个国家",
+  inviteCode: "邀请码",
+  inviteHint: "把邀请码发给 TA，就能加入这张地图",
+  copied: "已复制！",
+  copy: "复制",
+  yourLetter: "你的字母",
+  language: "语言",
+  signOut: "退出登录",
+  signInTitle: "欢迎回来",
+  signInBody: "输入邮箱，我们会发给你一个登录链接。",
+  email: "邮箱",
+  sendLink: "发送登录链接",
+  sending: "发送中…",
+  checkInbox: "去邮箱看看",
+  checkInboxBody: "登录链接已发送到 {email}，请在这台设备上打开。",
+  useAnotherEmail: "换一个邮箱",
+  startTitle: "开始你们的地图",
+  startBody: "创建一张两个人的地图，或者加入 TA 已经创建的那张。",
+  createMap: "创建我们的地图",
+  joinMap: "输入邀请码加入",
+  pickLetter: "你的单字母代号",
+  codePlaceholder: "6 位邀请码",
+  create: "创建",
+  join: "加入",
+  errInvalidCode: "没有找到这个邀请码对应的地图。",
+  errMapFull: "这张地图已经有两个人了。",
+  errLetterTaken: "TA 已经用了这个字母，换一个吧。",
+  errInvalidLetter: "请输入 A 到 Z 的单个字母。",
+  errGeneric: "出了点问题，请再试一次。",
+  loadFailed: "地图没有加载出来",
+  retry: "重试",
+};
+
+const dictionaries: Record<Lang, Record<Key, string>> = { en, zh };
+const STORAGE_KEY = "our-map-lang";
+
+type I18n = {
+  lang: Lang;
+  setLang: (lang: Lang) => void;
+  t: (key: Key, vars?: Record<string, string | number>) => string;
+};
+
+const I18nContext = createContext<I18n | null>(null);
+
+export function I18nProvider({ children }: { children: ReactNode }) {
+  // English on the server and first client render; the saved choice applies after hydration.
+  const [lang, setLangState] = useState<Lang>("en");
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (saved === "zh" || saved === "en") setLangState(saved);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  }, [lang]);
+
+  const setLang = useCallback((next: Lang) => {
+    setLangState(next);
+    window.localStorage.setItem(STORAGE_KEY, next);
+  }, []);
+
+  const value = useMemo<I18n>(
+    () => ({
+      lang,
+      setLang,
+      t: (key, vars) => {
+        let text = dictionaries[lang][key];
+        if (vars) {
+          for (const [name, v] of Object.entries(vars)) text = text.replace(`{${name}}`, String(v));
+        }
+        return text;
+      },
+    }),
+    [lang, setLang],
+  );
+
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+}
+
+export function useI18n(): I18n {
+  const ctx = useContext(I18nContext);
+  if (!ctx) throw new Error("useI18n must be used inside I18nProvider");
+  return ctx;
+}
+
+export type { Key as I18nKey };
