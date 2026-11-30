@@ -92,6 +92,21 @@ const en = {
   visitedCancel: "Visited · tap to undo",
   saving: "Saving…",
   liftCountries: "Lift selected countries in 3D",
+  searchCafe: "Search for a café…",
+  placesNoResults: "Nothing found. Try a different keyword.",
+  placesFailed: "Search is unavailable. Try again or add manually.",
+  placesRateLimited: "Searching too fast. Please wait a moment.",
+  manualAdd: "Add manually",
+  searchInstead: "Back to search",
+  cityName: "City name",
+  countryLabel: "Country",
+  enrichFailed: "Names couldn't be completed. Your existing details are kept.",
+  completeCityNames: "Complete city names",
+  backfillWorking: "Completing city names…",
+  backfillProgress: "{success} completed · {processed} checked · {remaining} remaining",
+  backfillNone: "All city names are complete.",
+  backfillPartial: "Some names couldn't be completed. You can retry later.",
+  googleAttribution: "Google Maps",
 };
 
 type Key = keyof typeof en;
@@ -183,6 +198,21 @@ const zh: Record<Key, string> = {
   visitedCancel: "已打卡 · 点击取消",
   saving: "保存中…",
   liftCountries: "立体浮起",
+  searchCafe: "搜索咖啡店…",
+  placesNoResults: "没找到，换个关键词试试",
+  placesFailed: "搜索暂时不可用，请重试或手动添加。",
+  placesRateLimited: "搜得太快了，稍等一下",
+  manualAdd: "手动添加",
+  searchInstead: "返回搜索",
+  cityName: "城市名",
+  countryLabel: "国家",
+  enrichFailed: "暂时无法补全名称，已保留原有信息。",
+  completeCityNames: "补全城市名称",
+  backfillWorking: "正在补全城市名称…",
+  backfillProgress: "成功 {success} 个 · 已检查 {processed} 个 · 剩余 {remaining} 个",
+  backfillNone: "所有城市名称已完整。",
+  backfillPartial: "部分名称暂时无法补全，可稍后重试。",
+  googleAttribution: "Google Maps",
 };
 
 const dictionaries: Record<Lang, Record<Key, string>> = { en, zh };

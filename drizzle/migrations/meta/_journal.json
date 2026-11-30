@@ -29,6 +29,20 @@
       "when": 1796055544249,
       "tag": "0003_track_city_name_completeness",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796061679748,
+      "tag": "0004_google_places_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796061727758,
+      "tag": "0005_places_search_rate_counter",
+      "breakpoints": true
     }
   ]
 }

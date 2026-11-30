@@ -181,31 +181,59 @@ export type NewPlace = {
   address?: string | null;
   brand?: "blue_bottle" | "other";
   external_id?: string | null;
+  google_place_id?: string | null;
+  maps_url?: string | null;
+  confidence?: string | null;
+  names_complete?: boolean;
 };
 
 export function useAddPlace(mapId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (place: NewPlace): Promise<Place> => {
+      if (place.google_place_id) {
+        const existing = await supabase.from("places").select("*").eq("map_id", mapId)
+          .eq("google_place_id", place.google_place_id).maybeSingle();
+        if (existing.error) throw existing.error;
+        if (existing.data) {
+          const restored = await supabase.from("places").update({ ...place, archived: false })
+            .eq("id", existing.data.id).eq("map_id", mapId).select().single();
+          if (restored.error) throw restored.error;
+          return restored.data;
+        }
+      }
       if (place.kind === "city") {
         const existing = await supabase.from("places").select("*").eq("map_id", mapId)
           .eq("kind", "city").eq("archived", false);
         if (existing.error) throw existing.error;
         const duplicate = findDuplicateCity(existing.data, place);
-        if (duplicate) return duplicate;
+        if (duplicate) {
+          if (!place.names_complete) return duplicate;
+          const updated = await supabase.from("places").update(place).eq("id", duplicate.id)
+            .eq("map_id", mapId).select().single();
+          if (updated.error) throw updated.error;
+          return updated.data;
+        }
       }
       const { data, error } = await supabase
         .from("places")
         .insert({ ...place, map_id: mapId })
         .select()
         .single();
-      if (error) throw error;
+      if (error) {
+        if (error.code === "23505" && place.google_place_id) {
+          const duplicate = await supabase.from("places").select("*").eq("map_id", mapId)
+            .eq("google_place_id", place.google_place_id).single();
+          if (!duplicate.error) return duplicate.data;
+        }
+        throw error;
+      }
       return data;
     },
     onSuccess: (place) => {
       queryClient.setQueryData<MapData>(["mapdata", mapId], (old) =>
-        old && !old.places.some((p) => p.id === place.id)
-          ? { places: [...old.places, place], visits: old.visits }
+        old
+          ? { places: [...old.places.filter((p) => p.id !== place.id), place], visits: old.visits }
           : old,
       );
       return queryClient.invalidateQueries({ queryKey: ["mapdata", mapId] });

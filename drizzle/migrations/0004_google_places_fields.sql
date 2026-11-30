@@ -1,0 +1,3 @@
+ALTER TABLE public.places ADD COLUMN IF NOT EXISTS google_place_id text, ADD COLUMN IF NOT EXISTS maps_url text, ADD COLUMN IF NOT EXISTS confidence text;
+CREATE UNIQUE INDEX places_map_google_place_unique ON public.places(map_id, google_place_id) WHERE google_place_id IS NOT NULL;
+COMMENT ON COLUMN public.places.confidence IS 'Map-owned supplemental store source, including user_added; global catalog stays read-only.';

@@ -1,0 +1,52 @@
+import { z } from "zod";
+
+export const PLACES_DEBOUNCE_MS = 500;
+export const PLACES_MIN_QUERY_LENGTH = 2;
+export const PLACES_RESULT_LIMIT = 6;
+export const PLACES_BIAS_RADIUS_METERS = 20000;
+export const BLUE_BOTTLE_MATCH_KM = 0.15;
+export const BACKFILL_ROW_LIMIT = 20;
+export const PLACES_FIELD_MASK = "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri";
+
+export const placesQuerySchema = z.object({
+  query: z.string().trim().min(PLACES_MIN_QUERY_LENGTH).max(200),
+  lat: z.number().finite().min(-90).max(90).optional(),
+  lng: z.number().finite().min(-180).max(180).optional(),
+  type: z.enum(["cafe", "locality"]),
+  lang: z.enum(["zh-CN", "en"]),
+}).refine((data) => (data.lat === undefined) === (data.lng === undefined), "Both coordinates are required");
+export const placesRequestSchema = z.union([placesQuerySchema, z.object({ backfill: z.literal(true) })]);
+export type PlacesQuery = z.infer<typeof placesQuerySchema>;
+export type GooglePlace = { place_id: string; name: string; address: string; lat: number; lng: number; maps_url: string };
+export type PlacesError = "unavailable" | "rate_limited" | "unauthorized" | "forbidden";
+export type PlacesReply = { ok: true; results: GooglePlace[] } | { ok: false; error: PlacesError };
+export type CityEnrichment = {
+  name_zh: string; name_en: string; country_zh: string; country_en: string;
+  country_code: string | null; google_place_id: string; maps_url: string; names_complete: true;
+};
+export type EnrichmentReply = { ok: true; fields: CityEnrichment } | { ok: false; error: PlacesError };
+export type BackfillReply = { ok: true; processed: number; success: number; remaining: number; total: number } | { ok: false; error: PlacesError };
+export const enrichCitySchema = z.object({
+  name: z.string().trim().min(2).max(200), lat: z.number().finite().min(-90).max(90),
+  lng: z.number().finite().min(-180).max(180), google_place_id: z.string().max(300).nullable().optional(),
+});
+export type EnrichCityInput = z.infer<typeof enrichCitySchema>;
+
+export function placesSearchBody(input: PlacesQuery, includeType = true) {
+  return {
+    textQuery: input.query, languageCode: input.lang, pageSize: PLACES_RESULT_LIMIT,
+    ...(includeType ? { includedType: input.type } : {}),
+    ...(input.lat !== undefined && input.lng !== undefined ? {
+      locationBias: { circle: { center: { latitude: input.lat, longitude: input.lng }, radius: PLACES_BIAS_RADIUS_METERS } },
+    } : {}),
+  };
+}
+
+export function countryFromAddress(address: string): string {
+  return address.split(/[,，]/u).at(-1)?.trim() ?? "";
+}
+export const isBlueBottleName = (name: string) => /blue\s*bottle/i.test(name);
+export function placesCacheKey(userId: string, query: PlacesQuery) {
+  // Bias is deliberately not a cache dimension: repeated keywords in this session are free.
+  return ["places-search", userId, query.type, query.lang, query.query.trim().toLocaleLowerCase()] as const;
+}

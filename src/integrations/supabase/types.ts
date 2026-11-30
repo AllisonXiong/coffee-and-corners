@@ -112,6 +112,7 @@ export type Database = {
           archived: boolean
           brand: string
           brand_store_id: string | null
+          confidence: string | null
           country: string | null
           country_code: string | null
           country_en: string | null
@@ -119,11 +120,13 @@ export type Database = {
           created_at: string
           created_by: string
           external_id: string | null
+          google_place_id: string | null
           id: string
           kind: string
           lat: number
           lng: number
           map_id: string
+          maps_url: string | null
           name: string
           name_en: string | null
           name_zh: string | null
@@ -134,6 +137,7 @@ export type Database = {
           archived?: boolean
           brand?: string
           brand_store_id?: string | null
+          confidence?: string | null
           country?: string | null
           country_code?: string | null
           country_en?: string | null
@@ -141,11 +145,13 @@ export type Database = {
           created_at?: string
           created_by?: string
           external_id?: string | null
+          google_place_id?: string | null
           id?: string
           kind: string
           lat: number
           lng: number
           map_id: string
+          maps_url?: string | null
           name: string
           name_en?: string | null
           name_zh?: string | null
@@ -156,6 +162,7 @@ export type Database = {
           archived?: boolean
           brand?: string
           brand_store_id?: string | null
+          confidence?: string | null
           country?: string | null
           country_code?: string | null
           country_en?: string | null
@@ -163,11 +170,13 @@ export type Database = {
           created_at?: string
           created_by?: string
           external_id?: string | null
+          google_place_id?: string | null
           id?: string
           kind?: string
           lat?: number
           lng?: number
           map_id?: string
+          maps_url?: string | null
           name?: string
           name_en?: string | null
           name_zh?: string | null
@@ -189,6 +198,21 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      places_search_limits: {
+        Row: {
+          requests: string[]
+          user_id: string
+        }
+        Insert: {
+          requests?: string[]
+          user_id: string
+        }
+        Update: {
+          requests?: string[]
+          user_id?: string
+        }
+        Relationships: []
       }
       visits: {
         Row: {
@@ -236,6 +260,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      consume_places_search_request: { Args: never; Returns: boolean }
       create_map: { Args: { _letter: string }; Returns: string }
       ensure_brand_store_place: {
         Args: { _map_id: string; _store_id: string }

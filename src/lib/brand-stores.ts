@@ -19,10 +19,11 @@ export function catalogPlaces(stores: BrandStore[], data: MapData, mapId: string
       lat: s.lat, lng: s.lng, country: "United States", country_code: "US",
       external_id: null, archived: false, created_by: place?.created_by ?? "",
       name_zh: null, name_en: null, country_zh: null, country_en: null, names_complete: false,
-      created_at: place?.created_at ?? "", confidence: s.confidence, coord_quality: s.coord_quality }];
+       google_place_id: place?.google_place_id ?? null, maps_url: place?.maps_url ?? null,
+       created_at: place?.created_at ?? "", confidence: s.confidence, coord_quality: s.coord_quality }];
   });
   return [...catalog, ...data.places.filter((p) => !p.archived && !p.brand_store_id)
-    .map((p) => ({ ...p, confidence: null, coord_quality: null }))];
+    .map((p) => ({ ...p, coord_quality: null }))];
 }
 
 export function catalogVisits(data: MapData): Visit[] {

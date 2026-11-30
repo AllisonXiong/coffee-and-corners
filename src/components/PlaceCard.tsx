@@ -90,7 +90,7 @@ export function PlaceCard({
           {subtitle && <p className="text-sm text-muted-foreground break-words">{subtitle}</p>}
           {place.kind === "cafe" && (
             <a
-              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`}
+              href={place.maps_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`}
               target="_blank"
               rel="noreferrer"
               className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-accent-foreground underline decoration-dotted underline-offset-4"
