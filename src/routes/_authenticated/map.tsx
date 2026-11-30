@@ -22,6 +22,7 @@ import {
   type MapRow,
   type Member,
   type NewPlace,
+  type VisitPatch,
 } from "@/lib/map-data";
 import { countStatuses, countryStatus, placeStatus, type Status } from "@/lib/status";
 import { catalogPlaces, catalogVisits, type DisplayPlace } from "@/lib/brand-stores";
@@ -314,7 +315,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
     });
   }
 
-  async function checkInSelectedCity() {
+  async function checkInSelectedCity(patch: VisitPatch) {
     if (!selected || selected.kind !== "city" || checkInPending) return;
     setCheckInPending(true);
     try {
@@ -346,7 +347,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
       }
       await setVisit.mutateAsync({ placeId, patch: visited
         ? { visited: false }
-        : { visited: true, visited_on: mine?.visited_on ?? todayLocal() } });
+        : { visited_on: mine?.visited_on ?? todayLocal(), ...patch } });
       setFocus({ lat: selected.lat, lng: selected.lng, key: Date.now() });
       setSelectedId(null);
       setDraft(null);
@@ -461,7 +462,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
                 { onError: () => toast.error(t("errGeneric")) },
               )
             }
-            onCheckIn={() => void checkInSelectedCity()}
+            onCheckIn={(patch) => void checkInSelectedCity(patch)}
             checkInPending={checkInPending}
             onRemove={() => {
               archivePlace.mutate(selectedForDisplay.id, { onError: () => toast.error(t("errGeneric")) });

@@ -273,12 +273,14 @@
   min-width: 44px;
 }
 .city-pin.is-selected .city-pin-art {
+  max-width: min(260px, 70vw);
   height: auto;
   min-height: 44px;
   border-radius: 16px;
   padding: 9px 13px;
   font-size: 16px;
-  white-space: nowrap;
+  white-space: normal;
+  line-height: 1.2;
   transform: translateY(-6px) scale(1.06);
   box-shadow: var(--shadow-soft);
   animation: city-label-select 200ms cubic-bezier(0.2, 1.4, 0.5, 1);

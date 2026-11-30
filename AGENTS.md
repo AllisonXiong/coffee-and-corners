@@ -49,5 +49,8 @@ use the editor.
 - City selection, localized names and 30 km/name dedupe use `src/lib/city-selection.ts`; missing English/Chinese names never fall back to unclassified local-language names.
 - City bilingual fields and completeness are stored on `places`, not a separate cities table, preserving shared visits, RLS and realtime.
 - Travel blank-land selection uses Photon reverse geocoding with a 6-second deadline and a 60 km city/town distance limit; do not add the deferred Google integration.
-- Country fill/extrusion is selection-only and uses feature-state; visits tint only their city pins, preventing national check-in coloration.
+- Country fill/extrusion is selection-only and uses feature-state; visits tint city pins and local city-centre vicinities only, preventing national check-in coloration.
+- Preserve MapLibre's marker classes and animate only inner artwork so DOM city markers remain geographically aligned.
+- City visit shading uses a geodesic city-centre vicinity in `src/lib/city-areas.ts`, not an administrative boundary; this keeps visit tint local without coloring a country.
+- City cards keep unsaved date/note drafts until check-in and save existing-visit edits without closing the card, so metadata entry remains possible.
 - City selection adds one same-URL history entry so browser Back cancels selection instead of leaving the map.

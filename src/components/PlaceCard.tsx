@@ -38,7 +38,7 @@ export function PlaceCard({
   onSetVisit: (patch: VisitPatch) => void;
   onRemove?: () => void;
   onClose: () => void;
-  onCheckIn?: () => void;
+  onCheckIn?: (patch: VisitPatch) => void;
   checkInPending?: boolean;
 }) {
   const { t } = useI18n();
@@ -51,6 +51,10 @@ export function PlaceCard({
   const iVisited = mine?.visited ?? false;
 
   const [note, setNote] = useState(mine?.note ?? "");
+  const [date, setDate] = useState(mine?.visited_on ?? "");
+  useEffect(() => {
+    setDate(mine?.visited_on ?? "");
+  }, [place.id, mine?.visited_on]);
   useEffect(() => {
     setNote(mine?.note ?? "");
   }, [place.id, mine?.note]);
@@ -61,7 +65,7 @@ export function PlaceCard({
   return (
     <section
       aria-label={place.name}
-      className="place-card-enter pointer-events-auto relative mx-auto w-full max-w-lg rounded-t-3xl border-2 border-b-0 border-dashed border-border bg-card p-5 pb-6 shadow-soft sm:mb-4 sm:rounded-3xl sm:border-b-2"
+      className="place-card-enter pointer-events-auto relative mx-auto max-h-[calc(100dvh-10rem)] w-full max-w-lg overflow-y-auto rounded-t-3xl border-2 border-b-0 border-dashed border-border bg-card p-5 pb-6 shadow-soft sm:mb-4 sm:rounded-3xl sm:border-b-2"
     >
       <span className="washi" aria-hidden />
       <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3">
@@ -146,7 +150,9 @@ export function PlaceCard({
               disabled={checkInPending}
               onClick={() => {
                 if (place.kind === "city" && onCheckIn) {
-                  onCheckIn();
+                  onCheckIn(visited ? { visited: false } : {
+                    visited: true, visited_on: date || todayLocal(), note: note || null,
+                  });
                   return;
                 }
                 onSetVisit(
@@ -167,14 +173,18 @@ export function PlaceCard({
         })}
       </div>
 
-      {iVisited && (
+      {(iVisited || place.kind === "city") && (
         <div className="mt-4 grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)]">
           <label className="block text-xs font-semibold text-muted-foreground">
             {t("date")}
             <input
               type="date"
-              value={mine?.visited_on ?? ""}
-              onChange={(e) => onSetVisit({ visited: true, visited_on: e.target.value || null })}
+              value={date}
+              disabled={checkInPending}
+              onChange={(e) => {
+                setDate(e.target.value);
+                if (iVisited) onSetVisit({ visited: true, visited_on: e.target.value || null });
+              }}
               className="mt-1 block h-10 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground"
             />
           </label>
@@ -184,9 +194,10 @@ export function PlaceCard({
               value={note}
               maxLength={1000}
               rows={2}
+              disabled={checkInPending}
               onChange={(e) => setNote(e.target.value)}
               onBlur={() => {
-                if (note !== (mine?.note ?? "")) onSetVisit({ visited: true, note: note || null });
+                if (iVisited && note !== (mine?.note ?? "")) onSetVisit({ visited: true, note: note || null });
               }}
               placeholder={t("notePlaceholder")}
               className="mt-1 block w-full resize-none rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground"

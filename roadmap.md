@@ -1,5 +1,10 @@
 # Roadmap
 
+- [x] Fix travel marker geographic alignment and selected names, including legacy city names
+- [x] Persist city-local visit tint without national coloring
+- [x] Enable city date/note entry before check-in and editing afterwards
+- [x] Verify travel fixes with saved visits on desktop and mobile
+
 - [x] Sparse single-language base labels, zoom tiers and check-in label priority
 - [x] Persist global language in localStorage and user profile (English default)
 - [x] Verify map language switching, zoom tiers and saved preference

@@ -11,6 +11,7 @@ import { STATUS_COLORS, statusLabel, type Status } from "@/lib/status";
 import { useI18n } from "@/lib/i18n";
 import { checkInExclusion, cityFilter, labelExpression, sparseCityNames, type LabelFeature } from "@/lib/map-labels";
 import { cityFromBaseProperties, type CityCandidate, type CountrySelection } from "@/lib/city-selection";
+import { cityVisitAreas } from "@/lib/city-areas";
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -126,7 +127,7 @@ async function loadPaperStyle(): Promise<StyleSpecification> {
   return style;
 }
 
-function pointCoordinates(feature: { geometry: { type: string; coordinates: unknown } }): [number, number] | null {
+function pointCoordinates(feature: { geometry: { type: string; coordinates?: unknown } }): [number, number] | null {
   if (feature.geometry.type !== "Point" || !Array.isArray(feature.geometry.coordinates)) return null;
   const [lng, lat] = feature.geometry.coordinates as unknown[];
   return typeof lng === "number" && typeof lat === "number" ? [lng, lat] : null;
@@ -198,6 +199,9 @@ export default function WorldMap(props: Props) {
               "fill-extrusion-height": ["case", ["boolean", ["feature-state", "selected"], false], 12000, 0],
               "fill-extrusion-opacity": 0.42 } }, firstSymbol);
           m.addSource(SELECTED_CITY, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+          m.addSource("city-visit-areas", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+          m.addLayer({ id: "city-visit-fill", type: "fill", source: "city-visit-areas",
+            paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "opacity"] } }, firstSymbol);
           m.addLayer({ id: "selected-city-halo", type: "circle", source: SELECTED_CITY,
             paint: { "circle-color": ["get", "color"], "circle-radius": 26, "circle-opacity": 0 } }, firstSymbol);
           m.addLayer({ id: "selected-city-circle", type: "circle", source: SELECTED_CITY,
@@ -518,7 +522,10 @@ export default function WorldMap(props: Props) {
       const artwork = el.firstElementChild as HTMLElement;
       const selected = selectedCity?.id === city.id;
       const colors = STATUS_COLORS[city.status];
-      el.className = `city-pin${selected ? " is-selected" : ""}${selectedCity && !selected ? " city-pin-dimmed" : ""}`;
+      // Keep MapLibre's positioning classes; replacing them offsets saved pins.
+      el.classList.add("city-pin");
+      el.classList.toggle("is-selected", selected);
+      el.classList.toggle("city-pin-dimmed", Boolean(selectedCity && !selected));
       artwork.style.backgroundColor = colors.fill;
       el.style.color = colors.text;
       artwork.style.borderColor = city.status === "none" ? colors.stroke : "#FFFDF8";
@@ -555,6 +562,7 @@ export default function WorldMap(props: Props) {
         geometry: { type: "Point", coordinates: [city.lng, city.lat] },
         properties: { label: selectedCity?.id === city.id ? city.name : statusLabel(city.status, firstLetter, secondLetter) || "●",
           size: selectedCity?.id === city.id ? 18 : 30, sort: selectedCity?.id === city.id ? 20000 : 10000 } })) : [] });
+    map.getSource<GeoJSONSource>("city-visit-areas")?.setData(cityVisitAreas(savedCities, selectedCity?.id ?? null));
     refreshLabelsRef.current?.();
   }, [ready, places, layer, firstLetter, secondLetter, selectedCity]);
 
@@ -620,7 +628,7 @@ export default function WorldMap(props: Props) {
     for (const id of ["cafe-clusters", "cafe-cluster-count", "cafe-points"]) {
       map.setLayoutProperty(id, "visibility", coffee);
     }
-    for (const id of ["country-fill", "country-outline"]) {
+    for (const id of ["country-fill", "country-outline", "city-visit-fill"]) {
       map.setLayoutProperty(id, "visibility", layer === "travel" ? "visible" : "none");
     }
   }, [ready, layer]);
