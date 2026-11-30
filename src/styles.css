@@ -226,9 +226,9 @@
   font-weight: 600;
   line-height: 1;
   box-shadow: 0 4px 10px -3px oklch(0.378 0.07 68.3 / 0.45);
-  transition: scale 0.15s ease;
+  transition: box-shadow 0.15s ease;
 }
 .city-pin:hover {
-  scale: 1.12;
+  box-shadow: 0 0 0 3px oklch(0.984 0.014 78.3 / 0.65);
 }
 

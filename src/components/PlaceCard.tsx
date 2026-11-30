@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { ExternalLink, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -88,14 +89,14 @@ export function PlaceCard({
             </a>
           )}
         </div>
-        <button
+        <Button variant="plain" size="plain"
           type="button"
           onClick={onClose}
           aria-label={t("cancel")}
           className="shrink-0 rounded-full p-2 text-muted-foreground hover:bg-secondary"
         >
           <X className="h-5 w-5" />
-        </button>
+        </Button>
       </div>
 
       <div className="mt-4 grid grid-cols-2 gap-3">
@@ -126,7 +127,7 @@ export function PlaceCard({
             </>
           );
           return isMe ? (
-            <button
+            <Button variant="plain" size="plain"
               key={slot}
               type="button"
               aria-pressed={visited}
@@ -140,7 +141,7 @@ export function PlaceCard({
               className={`${base} ${look} cursor-pointer hover:scale-[1.02] active:scale-95`}
             >
               {body}
-            </button>
+            </Button>
           ) : (
             <div key={slot} aria-disabled className={`${base} ${look} border-dashed opacity-90`}>
               {body}
@@ -191,7 +192,7 @@ export function PlaceCard({
           );
         })}
 
-      <button
+      <Button variant="plain" size="plain"
         type="button"
         onClick={() => {
           if (window.confirm(t("removeConfirm"))) onRemove();
@@ -199,7 +200,7 @@ export function PlaceCard({
         className="mt-4 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-destructive"
       >
         <Trash2 className="h-3.5 w-3.5" /> {t("remove")}
-      </button>
+      </Button>
     </section>
   );
 }

@@ -46,7 +46,7 @@ export function Onboarding({ userId }: { userId: string }) {
 
         <div className="mt-6 grid grid-cols-2 gap-1 rounded-full bg-secondary p-1 text-sm font-semibold">
           {(["create", "join"] as const).map((m) => (
-            <button
+            <Button variant="plain" size="plain"
               key={m}
               type="button"
               onClick={() => {
@@ -59,7 +59,7 @@ export function Onboarding({ userId }: { userId: string }) {
               }`}
             >
               {t(m === "create" ? "createMap" : "joinMap")}
-            </button>
+            </Button>
           ))}
         </div>
 

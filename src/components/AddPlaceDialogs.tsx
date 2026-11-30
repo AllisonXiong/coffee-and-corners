@@ -41,7 +41,7 @@ type PhotonFeature = {
 /** City search on Photon; only places tagged as a city or town are kept. */
 async function searchCities(query: string, signal: AbortSignal): Promise<CityResult[]> {
   const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=15&lang=en&layer=city`;
-  const response = await fetch(url, { signal });
+  const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) });
   if (!response.ok) throw new Error("photon failed");
   const body = (await response.json()) as { features?: PhotonFeature[] };
   const out: CityResult[] = [];
@@ -134,7 +134,7 @@ export function AddCityDialog({
                 const exists = existingIds.has(city.externalId);
                 return (
                   <li key={city.externalId}>
-                    <button
+                    <Button variant="plain" size="plain"
                       type="button"
                       disabled={exists}
                       onClick={() =>
@@ -161,7 +161,7 @@ export function AddCityDialog({
                           {t("alreadyOnMap")}
                         </span>
                       )}
-                    </button>
+                    </Button>
                   </li>
                 );
               })}
@@ -236,7 +236,7 @@ export function AddCafeDialog({
           </div>
           <div className="grid grid-cols-2 gap-2">
             {(["blue_bottle", "other"] as const).map((b) => (
-              <button
+              <Button variant="plain" size="plain"
                 key={b}
                 type="button"
                 aria-pressed={effectiveBrand === b}
@@ -248,7 +248,7 @@ export function AddCafeDialog({
                 }`}
               >
                 {t(b === "blue_bottle" ? "kindBlueBottle" : "kindOther")}
-              </button>
+              </Button>
             ))}
           </div>
           <div className="space-y-1.5">

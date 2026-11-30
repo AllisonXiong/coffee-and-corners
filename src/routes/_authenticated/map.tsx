@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
@@ -53,7 +54,7 @@ function MapError(props: Partial<ErrorComponentProps>) {
   return (
     <main className="paper-dots flex min-h-screen flex-col items-center justify-center gap-4 bg-background p-4">
       <h1 className="font-display text-2xl font-semibold">{t("loadFailed")}</h1>
-      <button
+      <Button variant="plain" size="plain"
         type="button"
         className="rounded-full bg-primary px-5 py-2.5 font-semibold text-primary-foreground"
         onClick={() => {
@@ -62,7 +63,7 @@ function MapError(props: Partial<ErrorComponentProps>) {
         }}
       >
         {t("retry")}
-      </button>
+      </Button>
     </main>
   );
 }
@@ -95,8 +96,8 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
 
   const first = members.find((m) => m.slot === 1);
   const second = members.find((m) => m.slot === 2);
-  const firstLetter = first?.letter ?? "";
-  const secondLetter = second?.letter ?? "";
+  const firstLetter = first?.letter ?? "O";
+  const secondLetter = second?.letter ?? "K";
 
   const places = useMemo<MapPlace[]>(() => {
     if (!data) return [];
@@ -183,7 +184,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
           className="pointer-events-auto grid grid-cols-2 gap-1 rounded-full border-2 border-dashed border-border bg-card/95 p-1 font-display text-base font-medium shadow-soft"
         >
           {(["coffee", "travel"] as const).map((l) => (
-            <button
+            <Button variant="plain" size="plain"
               key={l}
               type="button"
               role="tab"
@@ -197,7 +198,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
               }`}
             >
               {l === "coffee" ? "☕" : "✈️"} {t(l)}
-            </button>
+            </Button>
           ))}
         </div>
         <div className="flex w-full justify-center lg:absolute lg:top-4 lg:right-4 lg:w-auto">
@@ -218,16 +219,16 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
             className="pointer-events-auto rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-soft"
           >
             📍 {t("placingHint")}
-            <button type="button" className="ml-3 underline" onClick={() => setPlacing(false)}>
+            <Button variant="plain" size="plain" type="button" className="ml-3 underline" onClick={() => setPlacing(false)}>
               {t("cancel")}
-            </button>
+            </Button>
           </p>
         )}
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-end">
         {!selected && (
-          <button
+          <Button variant="plain" size="plain"
             type="button"
             onClick={() => {
               if (layer === "travel") setCityOpen(true);
@@ -236,7 +237,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
             className="pointer-events-auto m-4 mb-8 inline-flex h-14 items-center gap-2 rounded-full bg-primary px-6 font-display text-lg font-medium text-primary-foreground shadow-soft transition-transform hover:scale-105 active:scale-95"
           >
             <Plus className="h-5 w-5" /> {t("add")}
-          </button>
+          </Button>
         )}
         {selected && data && (
           <PlaceCard

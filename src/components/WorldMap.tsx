@@ -11,6 +11,7 @@ import {
   type Brand,
 } from "@/lib/marker-art";
 import { STATUS_COLORS, countryStatus, statusLabel, type Status } from "@/lib/status";
+import { useI18n } from "@/lib/i18n";
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -95,6 +96,7 @@ async function loadPaperStyle(): Promise<StyleSpecification> {
 }
 
 export default function WorldMap(props: Props) {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef(new Map<string, maplibregl.Marker>());
@@ -196,6 +198,10 @@ export default function WorldMap(props: Props) {
 
         const cafeLayers = ["cafe-points", "cafe-clusters"];
         m.on("click", (e) => {
+          // MapLibre dispatches its map click before the DOM marker listener.
+          // Do not clear selection when the click originated from a city pin.
+          const target = e.originalEvent.target;
+          if (target instanceof Element && target.closest(".city-pin")) return;
           if (Date.now() < suppressClickUntil) return;
           const hits = m.getLayer("cafe-points")
             ? m.queryRenderedFeatures(e.point, { layers: cafeLayers })
@@ -383,7 +389,7 @@ export default function WorldMap(props: Props) {
       <div ref={containerRef} className="h-full w-full" data-testid="world-map" data-ready={ready} />
       {failed && (
         <p className="absolute inset-x-0 top-1/2 text-center text-sm text-muted-foreground">
-          The map tiles didn't load. Please refresh the page.
+          {t("loadFailed")}
         </p>
       )}
     </div>

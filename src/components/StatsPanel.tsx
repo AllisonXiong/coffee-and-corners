@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
@@ -72,8 +73,8 @@ export function StatsPanel({
   const first = members.find((m) => m.slot === 1);
   const second = members.find((m) => m.slot === 2);
   const me = members.find((m) => m.user_id === userId);
-  const firstLetter = first?.letter ?? "?";
-  const secondLetter = second?.letter ?? "?";
+  const firstLetter = first?.letter ?? "O";
+  const secondLetter = second?.letter ?? "K";
   const [copied, setCopied] = useState(false);
   const [letter, setLetter] = useState("");
 
@@ -123,10 +124,10 @@ export function StatsPanel({
       </div>
       <Popover>
         <PopoverTrigger asChild>
-          <button type="button" aria-label={t("appName")} className="flex shrink-0 -space-x-2 rounded-full">
+          <Button variant="plain" size="plain" type="button" aria-label={t("appName")} className="flex shrink-0 -space-x-2 rounded-full">
             <Avatar member={first} slot={1} />
             <Avatar member={second} slot={2} />
-          </button>
+          </Button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-72 space-y-4 rounded-3xl border-2 border-dashed p-5">
           {members.length < 2 && (
@@ -136,7 +137,7 @@ export function StatsPanel({
                 <span className="font-display text-2xl font-semibold tracking-[0.25em]" data-testid="invite-code">
                   {map.invite_code}
                 </span>
-                <button
+                <Button variant="plain" size="plain"
                   type="button"
                   className="text-xs font-bold underline decoration-dotted underline-offset-4"
                   onClick={() => {
@@ -144,7 +145,7 @@ export function StatsPanel({
                   }}
                 >
                   {copied ? t("copied") : t("copy")}
-                </button>
+                </Button>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">{t("inviteHint")}</p>
             </div>
@@ -168,13 +169,13 @@ export function StatsPanel({
                 className="mt-1 block h-10 w-14 rounded-xl border border-input bg-background text-center font-display text-lg text-foreground"
               />
             </label>
-            <button
+            <Button variant="plain" size="plain"
               type="submit"
               disabled={!letter || letter === me?.letter || saveLetter.isPending}
               className="h-10 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-40"
             >
               {t("save")}
-            </button>
+            </Button>
           </form>
           {saveLetter.error && (
             <p role="alert" className="text-xs text-destructive">
@@ -185,7 +186,7 @@ export function StatsPanel({
             <p className="text-xs font-semibold text-muted-foreground">{t("language")}</p>
             <div className="mt-1 grid grid-cols-2 gap-1 rounded-full bg-secondary p-1 text-sm font-semibold">
               {(["en", "zh"] as const).map((l) => (
-                <button
+                <Button variant="plain" size="plain"
                   key={l}
                   type="button"
                   aria-pressed={lang === l}
@@ -193,17 +194,17 @@ export function StatsPanel({
                   className={`rounded-full py-1.5 ${lang === l ? "bg-card shadow-soft" : "text-muted-foreground"}`}
                 >
                   {l === "en" ? "English" : "简体中文"}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
-          <button
+          <Button variant="plain" size="plain"
             type="button"
             onClick={() => void signOut()}
             className="text-sm font-semibold text-muted-foreground underline decoration-dotted underline-offset-4"
           >
             {t("signOut")}
-          </button>
+          </Button>
         </PopoverContent>
       </Popover>
     </div>

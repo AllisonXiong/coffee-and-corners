@@ -61,13 +61,13 @@ function AuthPage() {
           <div className="mt-8 text-center">
             <h2 className="font-display text-xl font-semibold">💌 {t("checkInbox")}</h2>
             <p className="mt-2 text-sm text-muted-foreground">{t("checkInboxBody", { email: sentTo })}</p>
-            <button
+            <Button variant="plain" size="plain"
               type="button"
               className="mt-4 text-sm font-semibold underline decoration-dotted underline-offset-4"
               onClick={() => setSentTo(null)}
             >
               {t("useAnotherEmail")}
-            </button>
+            </Button>
           </div>
         ) : (
           <form
@@ -106,13 +106,13 @@ function AuthPage() {
           </form>
         )}
       </div>
-      <button
+      <Button variant="plain" size="plain"
         type="button"
         onClick={() => setLang(lang === "en" ? "zh" : "en")}
         className="mt-6 text-sm font-semibold text-muted-foreground underline decoration-dotted underline-offset-4"
       >
         {lang === "en" ? "简体中文" : "English"}
-      </button>
+      </Button>
     </main>
   );
 }
