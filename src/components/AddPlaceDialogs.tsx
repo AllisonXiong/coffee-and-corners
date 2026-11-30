@@ -14,59 +14,7 @@ import { Label } from "@/components/ui/label";
 import { useI18n } from "@/lib/i18n";
 import type { NewPlace } from "@/lib/map-data";
 import { validStoreCoordinates } from "@/lib/brand-stores";
-
-type CityResult = {
-  externalId: string;
-  name: string;
-  region: string | null;
-  country: string | null;
-  countryCode: string | null;
-  lat: number;
-  lng: number;
-};
-
-type PhotonFeature = {
-  geometry?: { coordinates?: [number, number] };
-  properties?: {
-    osm_id?: number;
-    osm_type?: string;
-    osm_key?: string;
-    osm_value?: string;
-    name?: string;
-    state?: string;
-    country?: string;
-    countrycode?: string;
-  };
-};
-
-/** City search on Photon; only places tagged as a city or town are kept. */
-async function searchCities(query: string, signal: AbortSignal): Promise<CityResult[]> {
-  const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=15&lang=en&layer=city`;
-  const response = await fetch(url, { signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]) });
-  if (!response.ok) throw new Error("photon failed");
-  const body = (await response.json()) as { features?: PhotonFeature[] };
-  const out: CityResult[] = [];
-  const seen = new Set<string>();
-  for (const feature of body.features ?? []) {
-    const p = feature.properties;
-    const coords = feature.geometry?.coordinates;
-    if (!p || !coords || !p.name || p.osm_key !== "place") continue;
-    if (p.osm_value !== "city" && p.osm_value !== "town") continue;
-    const externalId = `${p.osm_type ?? ""}${p.osm_id ?? ""}`;
-    if (seen.has(externalId)) continue;
-    seen.add(externalId);
-    out.push({
-      externalId,
-      name: p.name,
-      region: p.state ?? null,
-      country: p.country ?? null,
-      countryCode: p.countrycode?.toUpperCase() ?? null,
-      lat: coords[1],
-      lng: coords[0],
-    });
-  }
-  return out;
-}
+import { searchCities } from "@/lib/city-search";
 
 function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -96,7 +44,8 @@ export function AddCityDialog({
     queryFn: ({ signal }) => searchCities(query, signal),
     enabled: open && query.length >= 2,
     staleTime: 5 * 60_000,
-    retry: 1,
+    retry: false,
+    networkMode: "always",
   });
 
   useEffect(() => {
@@ -124,11 +73,15 @@ export function AddCityDialog({
           ) : results.isPending ? (
             <p className="py-6 text-center text-sm text-muted-foreground">{t("searching")}</p>
           ) : results.isError ? (
-            <p role="alert" className="py-6 text-center text-sm text-destructive">
-              {t("searchFailed")}
-            </p>
+            <div className="py-6 text-center">
+              <p role="alert" className="text-sm text-destructive">{t("searchFailed")}</p>
+              <Button variant="outline" className="mt-3" onClick={() => void results.refetch()}>{t("retry")}</Button>
+            </div>
           ) : results.data.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">{t("noResults")}</p>
+            <div className="py-6 text-center text-sm text-muted-foreground">
+              <p>{t("noResults")}</p>
+              <p className="mt-2">{t("cityEnglishHint")}</p>
+            </div>
           ) : (
             <ul className="space-y-1">
               {results.data.map((city) => {

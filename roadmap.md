@@ -11,3 +11,4 @@
 - [x] Store selection animation, verification notice and supplement entry
 - [x] Non-hidden store progress and completeness hint
 - [x] Verify seeded-store check-in, hide and supplement flows
+- [x] Fix city search indefinite loading and verify real city addition

@@ -45,3 +45,4 @@ use the editor.
 - Global brand catalogs are read-only; map-specific place rows reference stores and are materialized only by an explicit visit or hide action through `ensure_brand_store_place`, retaining existing visit RLS and realtime.
 - Catalog stores use stable `store:` presentation IDs; `catalogPlaces` and `catalogVisits` normalize linked rows, hiding and progress through one shared projection.
 - User-supplemented brand stores are map-owned places, not writes to the global read-only catalog, so additions and hiding affect only the couple's map.
+- City search lives in `src/lib/city-search.ts`: bounded Photon requests fall back to Open-Meteo geocoding, and query retries are explicit so unavailable providers cannot leave the dialog waiting indefinitely.
