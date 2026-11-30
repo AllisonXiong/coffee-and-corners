@@ -91,6 +91,9 @@
   --background: oklch(0.984 0.014 78.3);
   --foreground: oklch(0.328 0.049 40.9);
   --paper: oklch(0.995 0.008 80);
+  --map-country-label: #8A7A66;
+  --map-city-label: #6B5B4A;
+  --map-label-halo: #FFF9F0;
   --card: oklch(0.995 0.008 80);
   --card-foreground: oklch(0.328 0.049 40.9);
   --popover: oklch(0.995 0.008 80);
@@ -212,6 +215,7 @@
 }
 
 .city-pin {
+  z-index: 2;
   display: flex;
   height: 38px;
   min-width: 38px;

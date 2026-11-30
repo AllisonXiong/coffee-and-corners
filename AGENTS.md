@@ -39,3 +39,6 @@ use the editor.
 - `src/components/WorldMap.tsx` is the only module that imports maplibre-gl and is loaded with `React.lazy`: the library touches the browser at import time.
 - Café markers are canvas-drawn images registered with the map (`src/lib/marker-art.ts`) so they can cluster; city pins are DOM markers so they can use the web font.
 - UI strings go through `src/lib/i18n.tsx` (English and Simplified Chinese); add both languages for every new string.
+- Base-map language and sparse zoom filters use `src/lib/map-labels.ts`; switch text fields in place, never recreate the map, to preserve navigation.
+- DOM city pins reserve canvas collision space through a topmost invisible symbol layer; spatial exclusion prevents duplicate translated base labels without hiding distant namesakes.
+- Language preferences are saved in localStorage and Auth user metadata (non-privileged profile data); account preference takes precedence on sign-in.

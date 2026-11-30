@@ -12,6 +12,7 @@ import {
 } from "@/lib/marker-art";
 import { STATUS_COLORS, countryStatus, statusLabel, type Status } from "@/lib/status";
 import { useI18n } from "@/lib/i18n";
+import { checkInExclusion, cityFilter, labelExpression, sparseCityNames, type LabelFeature } from "@/lib/map-labels";
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -44,6 +45,8 @@ const US_BOUNDS: [[number, number], [number, number]] = [
   [-66, 50],
 ];
 const LONG_PRESS_MS = 600;
+const CITY_LABEL = "label_city";
+const LABEL_COLLISIONS = "check-in-label-collisions";
 
 type LooseLayer = {
   id: string;
@@ -51,6 +54,9 @@ type LooseLayer = {
   "source-layer"?: string;
   paint?: Record<string, unknown>;
   layout?: Record<string, unknown>;
+  filter?: unknown[];
+  minzoom?: number;
+  maxzoom?: number;
 };
 
 /** Recolors the base map into cream land, pale blue water and faint roads. */
@@ -82,25 +88,42 @@ async function loadPaperStyle(): Promise<StyleSpecification> {
     } else if (source === "boundary" && l.type === "line") {
       l.paint = { ...l.paint, "line-color": "#D8BF9C", "line-dasharray": [2, 2] };
     } else if (l.type === "symbol") {
-      if (source === "transportation_name") hide(l);
-      else
-        l.paint = {
-          ...l.paint,
-          "text-color": "#8C7460",
-          "text-halo-color": "#FFF9F0",
-          "text-halo-width": 1.2,
-        };
+      if (!l.layout || !("text-field" in l.layout)) { hide(l); continue; }
+      l.layout = { ...l.layout, "text-field": labelExpression("en"),
+        "text-allow-overlap": false, "icon-allow-overlap": false,
+        "text-ignore-placement": false, "text-transform": "none" };
+      const country = source === "place" && l.id.startsWith("label_country_");
+      const city = source === "place" && l.id === CITY_LABEL;
+      if (!country && !city) { hide(l); continue; }
+      if (city) {
+        l.minzoom = 4;
+        l.filter = cityFilter(4);
+        l.layout = { ...l.layout, "text-font": ["Noto Sans Regular"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 4, 11, 8, 12, 12, 14],
+          "text-letter-spacing": 0, "text-padding": 12,
+          "symbol-sort-key": ["coalesce", ["get", "rank"], 999] };
+      } else {
+        l.layout = { ...l.layout,
+          "text-size": ["interpolate", ["linear"], ["zoom"], 0, 14, 4, 18, 8, 20],
+          "text-letter-spacing": 0.08, "text-padding": 16 };
+      }
+      const tokens = getComputedStyle(document.documentElement);
+      l.paint = { ...l.paint,
+        "text-color": tokens.getPropertyValue(country ? "--map-country-label" : "--map-city-label").trim(),
+        "text-halo-color": tokens.getPropertyValue("--map-label-halo").trim(),
+        "text-halo-width": 1.5, "text-halo-blur": 0 };
     }
   }
   return style;
 }
 
 export default function WorldMap(props: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef(new Map<string, maplibregl.Marker>());
   const propsRef = useRef(props);
+  const refreshLabelsRef = useRef<(() => void) | null>(null);
   propsRef.current = props;
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -193,6 +216,48 @@ export default function WorldMap(props: Props) {
               "icon-allow-overlap": true,
             },
           });
+          m.addSource(LABEL_COLLISIONS, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+          // DOM pins stay visible above the canvas. This topmost symbol layer
+          // reserves collision space for them; sort keys act within a layer.
+          m.addLayer({ id: LABEL_COLLISIONS, type: "symbol", source: LABEL_COLLISIONS,
+            layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"],
+              "text-size": 30, "text-padding": 12, "text-allow-overlap": false,
+              "text-ignore-placement": false, "symbol-sort-key": 10000 },
+            paint: { "text-opacity": 0 } });
+          let lastFilter = "";
+          const refreshLabels = () => {
+            const zoom = m.getZoom();
+            const features: LabelFeature[] = m.querySourceFeatures("openmaptiles", { sourceLayer: "place" })
+              .flatMap((f) => {
+                if (f.geometry.type !== "Point") return [];
+                const [lng, lat] = f.geometry.coordinates;
+                if (typeof lng !== "number" || typeof lat !== "number") return [];
+                const point = m.project([lng, lat]);
+                if (point.x < 0 || point.y < 0 || point.x > m.getCanvas().clientWidth || point.y > m.getCanvas().clientHeight) return [];
+                return [{ properties: f.properties, lng, lat }];
+              });
+            const cities = propsRef.current.layer === "travel"
+              ? propsRef.current.places.filter((p) => p.kind === "city") : [];
+            const filter = ["all", cityFilter(zoom, zoom >= 5.5 && zoom < 8 ? sparseCityNames(features, zoom) : null), checkInExclusion(cities)];
+            const key = JSON.stringify(filter);
+            if (key !== lastFilter) {
+              lastFilter = key;
+              m.setFilter(CITY_LABEL, filter as maplibregl.FilterSpecification);
+            }
+          };
+          refreshLabelsRef.current = refreshLabels;
+          m.on("zoom", refreshLabels);
+          m.on("moveend", refreshLabels);
+          m.on("idle", refreshLabels);
+          refreshLabels();
+          // One diagnostic per map; log only public base-map geography.
+          m.once("idle", () => {
+            const features = m.queryRenderedFeatures().filter((f) => f.sourceLayer === "place");
+            console.info("Base map language fields — country/city properties", {
+              country: features.find((f) => f.properties["class"] === "country")?.properties,
+              city: features.find((f) => f.properties["class"] === "city")?.properties,
+            });
+          });
           if (!cancelled) setReady(true);
         });
 
@@ -266,10 +331,22 @@ export default function WorldMap(props: Props) {
       markers.clear();
       map?.remove();
       mapRef.current = null;
+      refreshLabelsRef.current = null;
     };
   }, []);
 
   const { layer, places, firstLetter, secondLetter, placing } = props;
+
+  // Language changes affect labels only: preserve center, zoom and sources.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    for (const l of map.getStyle().layers) {
+      if (l.type === "symbol" && "source-layer" in l && l.layout?.["text-field"] !== undefined) {
+        map.setLayoutProperty(l.id, "text-field", labelExpression(lang) as maplibregl.ExpressionSpecification);
+      }
+    }
+  }, [ready, lang]);
 
   // Café markers (clustered).
   useEffect(() => {
@@ -342,6 +419,11 @@ export default function WorldMap(props: Props) {
         markers.delete(id);
       }
     }
+    map.getSource<GeoJSONSource>(LABEL_COLLISIONS)?.setData({ type: "FeatureCollection",
+      features: layer === "travel" ? cities.map((city) => ({ type: "Feature",
+        geometry: { type: "Point", coordinates: [city.lng, city.lat] },
+        properties: { label: statusLabel(city.status, firstLetter, secondLetter) || "●" } })) : [] });
+    refreshLabelsRef.current?.();
 
     const byCountry = new Map<string, Status[]>();
     for (const city of cities) {

@@ -1,5 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import type { User } from "@supabase/supabase-js";
 
 export type Lang = "en" | "zh";
 
@@ -46,6 +48,7 @@ const en = {
   copy: "Copy",
   yourLetter: "Your letter",
   language: "Language",
+  languageSaveFailed: "Language saved on this device, but not to your account. Try again.",
   signOut: "Sign out",
   signInTitle: "Welcome back, traveler",
   signInBody: "Enter your email and we'll send you a magic link.",
@@ -117,6 +120,7 @@ const zh: Record<Key, string> = {
   copy: "复制",
   yourLetter: "你的字母",
   language: "语言",
+  languageSaveFailed: "语言已保存到这台设备，但未保存到账户，请重试。",
   signOut: "退出登录",
   signInTitle: "欢迎回来",
   signInBody: "输入邮箱，我们会发给你一个登录链接。",
@@ -149,6 +153,8 @@ const STORAGE_KEY = "our-map-lang";
 type I18n = {
   lang: Lang;
   setLang: (lang: Lang) => void;
+  languageSaving: boolean;
+  languageError: boolean;
   t: (key: Key, vars?: Record<string, string | number>) => string;
 };
 
@@ -157,25 +163,78 @@ const I18nContext = createContext<I18n | null>(null);
 export function I18nProvider({ children }: { children: ReactNode }) {
   // English on the server and first client render; the saved choice applies after hydration.
   const [lang, setLangState] = useState<Lang>("en");
+  const [languageSaving, setLanguageSaving] = useState(false);
+  const [languageError, setLanguageError] = useState(false);
+  const userRef = useRef<string | null>(null);
+  const langRef = useRef<Lang>("en");
+  const saveQueue = useRef(Promise.resolve());
+
+  const persist = useCallback((next: Lang, userId: string) => {
+    setLanguageSaving(true);
+    setLanguageError(false);
+    saveQueue.current = saveQueue.current.then(async () => {
+      if (userRef.current !== userId) return;
+      const { error } = await supabase.auth.updateUser({ data: { language: next } });
+      if (userRef.current === userId) {
+        setLanguageError(Boolean(error));
+        setLanguageSaving(false);
+      }
+    }).catch(() => {
+      setLanguageError(true);
+      setLanguageSaving(false);
+    });
+  }, []);
 
   useEffect(() => {
     const saved = window.localStorage.getItem(STORAGE_KEY);
-    if (saved === "zh" || saved === "en") setLangState(saved);
-  }, []);
+    if (saved === "zh" || saved === "en") {
+      langRef.current = saved;
+      setLangState(saved);
+    }
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const applyUser = (user: User | null) => {
+      if (!active || userRef.current === user?.id) return;
+      userRef.current = user?.id ?? null;
+      setLanguageError(false);
+      setLanguageSaving(false);
+      if (!user) return;
+      const preference: unknown = user.user_metadata["language"];
+      if (preference === "en" || preference === "zh") {
+        langRef.current = preference;
+        setLangState(preference);
+        window.localStorage.setItem(STORAGE_KEY, preference);
+      } else {
+        // Never await an auth API from inside onAuthStateChange.
+        timer = setTimeout(() => persist(langRef.current, user.id), 0);
+      }
+    };
+    void supabase.auth.getSession().then(({ data }) => applyUser(data.session?.user ?? null));
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_IN" || event === "INITIAL_SESSION" || event === "SIGNED_OUT") {
+        applyUser(session?.user ?? null);
+      }
+    });
+    return () => { active = false; clearTimeout(timer); data.subscription.unsubscribe(); };
+  }, [persist]);
 
   useEffect(() => {
     document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
   }, [lang]);
 
   const setLang = useCallback((next: Lang) => {
+    langRef.current = next;
     setLangState(next);
     window.localStorage.setItem(STORAGE_KEY, next);
-  }, []);
+    if (userRef.current) persist(next, userRef.current);
+  }, [persist]);
 
   const value = useMemo<I18n>(
     () => ({
       lang,
       setLang,
+      languageSaving,
+      languageError,
       t: (key, vars) => {
         let text = dictionaries[lang][key];
         if (vars) {
@@ -184,7 +243,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         return text;
       },
     }),
-    [lang, setLang],
+    [lang, setLang, languageSaving, languageError],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

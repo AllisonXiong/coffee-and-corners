@@ -67,7 +67,7 @@ export function StatsPanel({
   cities: Counts;
   countries: number;
 }) {
-  const { t, lang, setLang } = useI18n();
+  const { t, lang, setLang, languageSaving, languageError } = useI18n();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const first = members.find((m) => m.slot === 1);
@@ -190,13 +190,15 @@ export function StatsPanel({
                   key={l}
                   type="button"
                   aria-pressed={lang === l}
+                  disabled={languageSaving}
                   onClick={() => setLang(l)}
                   className={`rounded-full py-1.5 ${lang === l ? "bg-card shadow-soft" : "text-muted-foreground"}`}
                 >
-                  {l === "en" ? "English" : "简体中文"}
+                  {l === "en" ? "English" : "中文"}
                 </Button>
               ))}
             </div>
+            {languageError && <p role="alert" className="mt-2 text-xs text-destructive">{t("languageSaveFailed")}</p>}
           </div>
           <Button variant="plain" size="plain"
             type="button"
