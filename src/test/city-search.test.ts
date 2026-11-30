@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CITY_SEARCH_TIMEOUT_MS, backupCities, photonCities, searchCities } from "@/lib/city-search";
+import { CITY_SEARCH_TIMEOUT_MS, backupCities, nearestCityWithin, photonCities, reverseCity, searchCities } from "@/lib/city-search";
 
 const photon = { features: [{ geometry: { coordinates: [-87.63, 41.88] }, properties: {
   osm_id: 122604, osm_type: "R", osm_key: "place", osm_value: "city", name: "Chicago", countrycode: "us",
@@ -52,5 +52,19 @@ describe("city search reliability", () => {
     const city = backup.results[0];
     if (!city) throw new Error("Missing fixture");
     expect(backupCities({ results: [city, { ...city, feature_code: "AIRP" }] })).toHaveLength(1);
+  });
+  it("accepts the nearest city within 60 km and rejects one beyond it", () => {
+    const city = photonCities(photon)[0];
+    if (!city) throw new Error("Missing fixture");
+    expect(nearestCityWithin([city], { lat: 41.88, lng: -87.63 })?.name).toBe("Chicago");
+    expect(nearestCityWithin([city], { lat: 42.6, lng: -87.63 })).toBeNull();
+  });
+  it("uses Photon reverse geocoding for blank land", async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify(photon)));
+    vi.stubGlobal("fetch", fetcher);
+    const city = await reverseCity({ lat: 41.88, lng: -87.63 }, "en", new AbortController().signal);
+    expect(city?.name).toBe("Chicago");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(String(fetcher.mock.calls[0]?.[0])).toContain("photon.komoot.io/reverse");
   });
 });

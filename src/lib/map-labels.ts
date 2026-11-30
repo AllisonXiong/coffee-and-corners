@@ -15,14 +15,18 @@ export type LabelFeature = {
   lat: number;
 };
 
-export function isCapital(properties: Record<string, unknown>): boolean {
+export function isNationalCapital(properties: Record<string, unknown>): boolean {
   const capital = properties["capital"];
-  return capital === 2 || capital === 4 ||
-    ((capital == null || capital === 0) && Number(properties["rank"] ?? 999) <= 1);
+  return capital === 2 || ((capital == null || capital === 0) && Number(properties["rank"] ?? 999) <= 1);
+}
+
+export function isCapital(properties: Record<string, unknown>): boolean {
+  return isNationalCapital(properties) || properties["capital"] === 4;
 }
 
 export function cityEligible(properties: Record<string, unknown>, zoom: number): boolean {
-  if (properties["class"] !== "city" || zoom < 4) return false;
+  if (properties["class"] !== "city" || zoom < 3) return false;
+  if (zoom < 4) return isNationalCapital(properties);
   if (zoom >= 8) return true;
   if (isCapital(properties)) return true;
   return zoom >= 5.5 && Number(properties["rank"] ?? 999) <= 3;
@@ -38,13 +42,15 @@ export function sparseCityNames(features: LabelFeature[], zoom: number): string[
 }
 
 export function cityFilter(zoom: number, names: string[] | null = null): unknown[] {
-  const capital = ["any", ["in", ["get", "capital"], ["literal", [2, 4]]],
+  const nationalCapital = ["any", ["==", ["get", "capital"], 2],
     ["all", ["==", ["coalesce", ["get", "capital"], 0], 0],
       ["<=", ["coalesce", ["get", "rank"], 999], 1]]];
-  const tier = zoom < 4 ? ["==", 1, 0] : zoom < 5.5 ? capital : zoom < 8
+  const capital = ["any", nationalCapital, ["==", ["get", "capital"], 4]];
+  const tier = zoom < 3 ? ["==", 1, 0] : zoom < 4 ? nationalCapital : zoom < 5.5 ? capital : zoom < 8
     ? ["any", capital, ["<=", ["coalesce", ["get", "rank"], 999], 3]] : ["==", 1, 1];
+  const capped = (zoom < 4 || zoom >= 5.5 && zoom < 8) && names !== null;
   return ["all", ["==", ["get", "class"], "city"], tier,
-    ...(zoom >= 5.5 && zoom < 8 && names !== null ? [["in", ["get", "name"], ["literal", names]]] : [])];
+    ...(capped ? [["in", ["get", "name"], ["literal", names]]] : [])];
 }
 
 // Reserve the area occupied by a DOM check-in pin; translated aliases of that

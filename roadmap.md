@@ -12,3 +12,10 @@
 - [x] Non-hidden store progress and completeness hint
 - [x] Verify seeded-store check-in, hide and supplement flows
 - [x] Fix city search indefinite loading and verify real city addition
+- [ ] Add zoom controls and one-click centered US reset
+- [ ] Add travel-layer label, existing-city and blank-land click selection with reverse geocoding
+- [ ] Add 30 km/name city dedupe, bilingual place fields, names_complete=false and localized display
+- [ ] Add selected-city halo/floating card, dimming and low-zoom country selection
+- [ ] Add optional lifted-country setting and country-only card
+- [ ] Verify add/check-in/cancel/reset flows in a signed-in browser
+- [ ] Google Places bilingual enrichment (waiting on: existing function name or credentials)

@@ -95,7 +95,11 @@ export function AddCityDialog({
                         onAdd({
                           kind: "city",
                           name: city.name,
+                          name_zh: city.nameZh,
+                          name_en: city.nameEn,
                           country: city.country,
+                          country_zh: city.countryZh,
+                          country_en: city.countryEn,
                           country_code: city.countryCode,
                           lat: city.lat,
                           lng: city.lng,

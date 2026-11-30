@@ -173,6 +173,10 @@ export type NewPlace = {
   lng: number;
   country?: string | null;
   country_code?: string | null;
+  name_zh?: string | null;
+  name_en?: string | null;
+  country_zh?: string | null;
+  country_en?: string | null;
   address?: string | null;
   brand?: "blue_bottle" | "other";
   external_id?: string | null;

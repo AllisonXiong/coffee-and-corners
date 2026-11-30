@@ -26,8 +26,10 @@ describe("sparse city zoom tiers", () => {
   const stateCapital = { class: "city", capital: 4, rank: 8 };
   const major = { class: "city", rank: 3 };
   const minor = { class: "city", rank: 9 };
-  it("shows no cities below zoom 4", () => {
-    expect(evaluate(cityFilter(3.99), capital)).toBe(false);
+  it("shows national capitals by default from zoom 3, but no state capitals", () => {
+    expect(evaluate(cityFilter(2.99), capital)).toBe(false);
+    expect(evaluate(cityFilter(3), capital)).toBe(true);
+    expect(evaluate(cityFilter(3.99), stateCapital)).toBe(false);
   });
   it("shows national capitals at zoom 4", () => {
     expect(evaluate(cityFilter(4), capital)).toBe(true);

@@ -114,6 +114,8 @@ export type Database = {
           brand_store_id: string | null
           country: string | null
           country_code: string | null
+          country_en: string | null
+          country_zh: string | null
           created_at: string
           created_by: string
           external_id: string | null
@@ -123,6 +125,9 @@ export type Database = {
           lng: number
           map_id: string
           name: string
+          name_en: string | null
+          name_zh: string | null
+          names_complete: boolean
         }
         Insert: {
           address?: string | null
@@ -131,6 +136,8 @@ export type Database = {
           brand_store_id?: string | null
           country?: string | null
           country_code?: string | null
+          country_en?: string | null
+          country_zh?: string | null
           created_at?: string
           created_by?: string
           external_id?: string | null
@@ -140,6 +147,9 @@ export type Database = {
           lng: number
           map_id: string
           name: string
+          name_en?: string | null
+          name_zh?: string | null
+          names_complete?: boolean
         }
         Update: {
           address?: string | null
@@ -148,6 +158,8 @@ export type Database = {
           brand_store_id?: string | null
           country?: string | null
           country_code?: string | null
+          country_en?: string | null
+          country_zh?: string | null
           created_at?: string
           created_by?: string
           external_id?: string | null
@@ -157,6 +169,9 @@ export type Database = {
           lng?: number
           map_id?: string
           name?: string
+          name_en?: string | null
+          name_zh?: string | null
+          names_complete?: boolean
         }
         Relationships: [
           {

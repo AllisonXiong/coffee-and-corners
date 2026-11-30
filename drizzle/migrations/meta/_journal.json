@@ -15,6 +15,20 @@
       "when": 1796050903657,
       "tag": "0001_shared_blue_bottle_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796055462340,
+      "tag": "0002_add_city_localized_names",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796055544249,
+      "tag": "0003_track_city_name_completeness",
+      "breakpoints": true
     }
   ]
 }

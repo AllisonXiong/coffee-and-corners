@@ -83,6 +83,15 @@ const en = {
   errGeneric: "Something went wrong. Please try again.",
   loadFailed: "The map didn't load",
   retry: "Try again",
+  zoomIn: "Zoom in",
+  zoomOut: "Zoom out",
+  resetUsView: "Center the United States",
+  findingCity: "Looking for the nearest city…",
+  noNearbyCity: "No city found here. Zoom in or use search.",
+  zoomForCities: "Zoom in and tap a city name",
+  visitedCancel: "Visited · tap to undo",
+  saving: "Saving…",
+  liftCountries: "Lift selected countries in 3D",
 };
 
 type Key = keyof typeof en;
@@ -165,6 +174,15 @@ const zh: Record<Key, string> = {
   errGeneric: "出了点问题，请再试一次。",
   loadFailed: "地图没有加载出来",
   retry: "重试",
+  zoomIn: "放大地图",
+  zoomOut: "缩小地图",
+  resetUsView: "回到美国全景",
+  findingCity: "正在寻找最近的城市…",
+  noNearbyCity: "这里没找到城市，试试放大或用搜索",
+  zoomForCities: "放大后点城市名",
+  visitedCancel: "已打卡 · 点击取消",
+  saving: "保存中…",
+  liftCountries: "立体浮起",
 };
 
 const dictionaries: Record<Lang, Record<Key, string>> = { en, zh };

@@ -7,13 +7,14 @@ import type { Member, Visit, VisitPatch } from "@/lib/map-data";
 import { cafeIconSvg, marshmallowSvg, svgUrl } from "@/lib/marker-art";
 import { placeStatus } from "@/lib/status";
 import { needsVerification, type DisplayPlace } from "@/lib/brand-stores";
+import { countryName } from "@/lib/city-selection";
 
 const slotClasses = {
   1: "bg-me text-me-foreground border-me",
   2: "bg-partner text-partner-foreground border-partner",
 } as const;
 
-function todayLocal(): string {
+export function todayLocal(): string {
   const d = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -27,14 +28,18 @@ export function PlaceCard({
   onSetVisit,
   onRemove,
   onClose,
+  onCheckIn,
+  checkInPending = false,
 }: {
   place: DisplayPlace;
   visits: Visit[];
   members: Member[];
   userId: string;
   onSetVisit: (patch: VisitPatch) => void;
-  onRemove: () => void;
+  onRemove?: () => void;
   onClose: () => void;
+  onCheckIn?: () => void;
+  checkInPending?: boolean;
 }) {
   const { t } = useI18n();
   const visitOf = (member: Member | undefined) =>
@@ -56,7 +61,7 @@ export function PlaceCard({
   return (
     <section
       aria-label={place.name}
-      className="pointer-events-auto relative mx-auto w-full max-w-lg rounded-t-3xl border-2 border-b-0 border-dashed border-border bg-card p-5 pb-6 shadow-soft sm:mb-4 sm:rounded-3xl sm:border-b-2"
+      className="place-card-enter pointer-events-auto relative mx-auto w-full max-w-lg rounded-t-3xl border-2 border-b-0 border-dashed border-border bg-card p-5 pb-6 shadow-soft sm:mb-4 sm:rounded-3xl sm:border-b-2"
     >
       <span className="washi" aria-hidden />
       <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3">
@@ -122,7 +127,11 @@ export function PlaceCard({
                 {!member
                   ? t("waitingPartner")
                   : isMe
-                    ? t("iveBeen")
+                    ? checkInPending
+                      ? t("saving")
+                      : place.kind === "city" && visited
+                        ? t("visitedCancel")
+                        : t("iveBeen")
                     : visited
                       ? t("theyveBeen")
                       : t("notYet")}
@@ -134,14 +143,19 @@ export function PlaceCard({
               key={slot}
               type="button"
               aria-pressed={visited}
-              onClick={() =>
+              disabled={checkInPending}
+              onClick={() => {
+                if (place.kind === "city" && onCheckIn) {
+                  onCheckIn();
+                  return;
+                }
                 onSetVisit(
                   visited || mine?.visited_on
                     ? { visited: !visited }
                     : { visited: true, visited_on: todayLocal() },
-                )
-              }
-              className={`${base} ${look} cursor-pointer hover:scale-[1.02] active:scale-95`}
+                );
+              }}
+              className={`${base} ${look} cursor-pointer hover:scale-[1.02] active:scale-95 disabled:opacity-60`}
             >
               {body}
             </Button>
@@ -195,15 +209,39 @@ export function PlaceCard({
           );
         })}
 
-      <Button variant="plain" size="plain"
-        type="button"
-        onClick={() => {
-          if (window.confirm(t(place.brand === "blue_bottle" ? "hideStoreConfirm" : "removeConfirm"))) onRemove();
-        }}
-        className="mt-4 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-destructive"
-      >
-        <Trash2 className="h-3.5 w-3.5" /> {t(needsVerification(place.confidence) ? "hideClosedStore" : place.brand === "blue_bottle" ? "hideStore" : "remove")}
-      </Button>
+      {onRemove && !place.id.startsWith("draft:") && (
+        <Button variant="plain" size="plain"
+          type="button"
+          onClick={() => {
+            if (window.confirm(t(place.brand === "blue_bottle" ? "hideStoreConfirm" : "removeConfirm"))) onRemove();
+          }}
+          className="mt-4 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-destructive"
+        >
+          <Trash2 className="h-3.5 w-3.5" /> {t(needsVerification(place.confidence) ? "hideClosedStore" : place.brand === "blue_bottle" ? "hideStore" : "remove")}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+export function CountryCard({ code, onClose }: { code: string; onClose: () => void }) {
+  const { t, lang } = useI18n();
+  const name = countryName(code, lang) ?? code;
+  return (
+    <section aria-label={name}
+      className="place-card-enter pointer-events-auto relative mx-auto w-full max-w-lg rounded-t-3xl border-2 border-b-0 border-dashed border-border bg-card p-5 pb-6 shadow-soft sm:mb-4 sm:rounded-3xl sm:border-b-2">
+      <span className="washi" aria-hidden />
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{code}</p>
+          <h2 className="font-display text-2xl font-semibold">{name}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{t("zoomForCities")}</p>
+        </div>
+        <Button variant="plain" size="plain" type="button" onClick={onClose} aria-label={t("cancel")}
+          className="shrink-0 rounded-full p-2 text-muted-foreground hover:bg-secondary">
+          <X className="h-5 w-5" />
+        </Button>
+      </div>
     </section>
   );
 }

@@ -2,17 +2,15 @@ import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource, StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+import { House, Minus, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import {
-  CAFE_ICON_OFFSET,
-  cafeImageKey,
-  drawCafeMarker,
-  type Brand,
-} from "@/lib/marker-art";
-import { STATUS_COLORS, countryStatus, statusLabel, type Status } from "@/lib/status";
+import { Button } from "@/components/ui/button";
+import { CAFE_ICON_OFFSET, cafeImageKey, drawCafeMarker, type Brand } from "@/lib/marker-art";
+import { STATUS_COLORS, statusLabel, type Status } from "@/lib/status";
 import { useI18n } from "@/lib/i18n";
 import { checkInExclusion, cityFilter, labelExpression, sparseCityNames, type LabelFeature } from "@/lib/map-labels";
+import { cityFromBaseProperties, type CityCandidate, type CountrySelection } from "@/lib/city-selection";
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -28,6 +26,7 @@ export type MapPlace = {
 };
 
 export type MapLayerName = "coffee" | "travel";
+export type MapFocus = { lat: number; lng: number; key: number };
 
 type Props = {
   layer: MapLayerName;
@@ -36,7 +35,14 @@ type Props = {
   secondLetter: string;
   placing: boolean;
   selectedId: string | null;
+  selectedCity: MapPlace | null;
+  selectedCountryCode: string | null;
+  liftCountries: boolean;
+  focus: MapFocus | null;
   onSelect: (placeId: string | null) => void;
+  onCountrySelect: (country: CountrySelection | null) => void;
+  onCityPick: (city: CityCandidate) => void;
+  onBlankLand: (coordinates: { lat: number; lng: number }) => void;
   onPlace: (coords: { lat: number; lng: number }) => void;
 };
 
@@ -48,6 +54,8 @@ const US_BOUNDS: [[number, number], [number, number]] = [
 const LONG_PRESS_MS = 600;
 const CITY_LABEL = "label_city";
 const LABEL_COLLISIONS = "check-in-label-collisions";
+const COUNTRY_HIT = "country-hit";
+const SELECTED_CITY = "selected-city";
 
 type LooseLayer = {
   id: string;
@@ -97,16 +105,16 @@ async function loadPaperStyle(): Promise<StyleSpecification> {
       const city = source === "place" && l.id === CITY_LABEL;
       if (!country && !city) { hide(l); continue; }
       if (city) {
-        l.minzoom = 4;
-        l.filter = cityFilter(4);
+        l.minzoom = 3;
+        l.filter = cityFilter(3);
         l.layout = { ...l.layout, "text-font": ["Noto Sans Regular"],
-          "text-size": ["interpolate", ["linear"], ["zoom"], 4, 11, 8, 12, 12, 14],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 3, 10, 4, 11, 8, 12, 12, 14],
           "text-letter-spacing": 0, "text-padding": 12,
           "symbol-sort-key": ["coalesce", ["get", "rank"], 999] };
       } else {
         l.layout = { ...l.layout,
           "text-size": ["interpolate", ["linear"], ["zoom"], 0, 14, 4, 18, 8, 20],
-          "text-letter-spacing": 0.08, "text-padding": 16 };
+          "text-letter-spacing": 0.08, "text-padding": 16, "symbol-sort-key": 100 };
       }
       const tokens = getComputedStyle(document.documentElement);
       l.paint = { ...l.paint,
@@ -116,6 +124,12 @@ async function loadPaperStyle(): Promise<StyleSpecification> {
     }
   }
   return style;
+}
+
+function pointCoordinates(feature: { geometry: { type: string; coordinates: unknown } }): [number, number] | null {
+  if (feature.geometry.type !== "Point" || !Array.isArray(feature.geometry.coordinates)) return null;
+  const [lng, lat] = feature.geometry.coordinates as unknown[];
+  return typeof lng === "number" && typeof lat === "number" ? [lng, lat] : null;
 }
 
 export default function WorldMap(props: Props) {
@@ -155,21 +169,40 @@ export default function WorldMap(props: Props) {
         mapRef.current = map;
         const m = map;
         m.touchZoomRotate.disableRotation();
-        m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-left");
 
         m.on("load", () => {
           const firstSymbol = m.getStyle().layers.find((l) => l.type === "symbol")?.id;
-          m.addSource("countries", { type: "geojson", data: "/countries-110m.geojson" });
-          m.addLayer(
-            {
-              id: "country-fill",
-              type: "fill",
-              source: "countries",
-              filter: ["in", ["get", "code"], ["literal", []]],
-              paint: { "fill-color": "#FFE49A", "fill-opacity": 0.18 },
+          m.addSource("countries", {
+            type: "geojson",
+            data: "/countries-110m.geojson",
+            promoteId: "code",
+          });
+          m.addLayer({ id: COUNTRY_HIT, type: "fill", source: "countries",
+            paint: { "fill-color": "#FFE49A", "fill-opacity": 0 } }, firstSymbol);
+          m.addLayer({
+            id: "country-fill",
+            type: "fill",
+            source: "countries",
+            paint: {
+              "fill-color": "#FFE49A",
+              "fill-opacity": ["case", ["boolean", ["feature-state", "selected"], false], 0.42,
+                ["boolean", ["feature-state", "dimmed"], false], 0.09, 0],
             },
-            firstSymbol,
-          );
+          }, firstSymbol);
+          m.addLayer({ id: "country-outline", type: "line", source: "countries",
+            paint: { "line-color": "#8A7A66", "line-width": ["case",
+              ["boolean", ["feature-state", "selected"], false], 2, 0] } }, firstSymbol);
+          m.addLayer({ id: "country-extrusion", type: "fill-extrusion", source: "countries",
+            layout: { visibility: "none" },
+            paint: { "fill-extrusion-color": "#FFE49A", "fill-extrusion-base": 0,
+              "fill-extrusion-height": ["case", ["boolean", ["feature-state", "selected"], false], 12000, 0],
+              "fill-extrusion-opacity": 0.42 } }, firstSymbol);
+          m.addSource(SELECTED_CITY, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+          m.addLayer({ id: "selected-city-halo", type: "circle", source: SELECTED_CITY,
+            paint: { "circle-color": ["get", "color"], "circle-radius": 26, "circle-opacity": 0 } }, firstSymbol);
+          m.addLayer({ id: "selected-city-circle", type: "circle", source: SELECTED_CITY,
+            paint: { "circle-color": ["get", "color"], "circle-radius": 24,
+              "circle-opacity": 0.45, "circle-stroke-color": "#FFF9F0", "circle-stroke-width": 2 } }, firstSymbol);
           m.addSource("cafes", {
             type: "geojson",
             data: { type: "FeatureCollection", features: [] },
@@ -196,12 +229,7 @@ export default function WorldMap(props: Props) {
             source: "cafes",
             filter: ["has", "point_count"],
             layout: {
-              "text-field": [
-                "concat",
-                ["to-string", ["get", "visited"]],
-                " / ",
-                ["to-string", ["get", "point_count"]],
-              ],
+              "text-field": ["concat", ["to-string", ["get", "visited"]], " / ", ["to-string", ["get", "point_count"]]],
               "text-font": ["Noto Sans Bold"],
               "text-size": 12,
               "text-allow-overlap": true,
@@ -213,35 +241,35 @@ export default function WorldMap(props: Props) {
             type: "symbol",
             source: "cafes",
             filter: ["!", ["has", "point_count"]],
-            layout: {
-              "icon-image": ["get", "icon"],
-              "icon-offset": CAFE_ICON_OFFSET,
-              "icon-allow-overlap": true,
-            },
+            layout: { "icon-image": ["get", "icon"], "icon-offset": CAFE_ICON_OFFSET, "icon-allow-overlap": true },
           });
           m.addSource(LABEL_COLLISIONS, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
           // DOM pins stay visible above the canvas. This topmost symbol layer
           // reserves collision space for them; sort keys act within a layer.
           m.addLayer({ id: LABEL_COLLISIONS, type: "symbol", source: LABEL_COLLISIONS,
             layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"],
-              "text-size": 30, "text-padding": 12, "text-allow-overlap": false,
-              "text-ignore-placement": false, "symbol-sort-key": 10000 },
+              "text-size": ["get", "size"], "text-padding": 12, "text-allow-overlap": false,
+              "text-ignore-placement": false, "symbol-sort-key": ["get", "sort"] },
             paint: { "text-opacity": 0 } });
           let lastFilter = "";
           const refreshLabels = () => {
             const zoom = m.getZoom();
+            if (zoom >= 4 && propsRef.current.selectedCountryCode) propsRef.current.onCountrySelect(null);
             const features: LabelFeature[] = m.querySourceFeatures("openmaptiles", { sourceLayer: "place" })
               .flatMap((f) => {
-                if (f.geometry.type !== "Point") return [];
-                const [lng, lat] = f.geometry.coordinates;
-                if (typeof lng !== "number" || typeof lat !== "number") return [];
+                const coordinates = pointCoordinates(f);
+                if (!coordinates) return [];
+                const [lng, lat] = coordinates;
                 const point = m.project([lng, lat]);
                 if (point.x < 0 || point.y < 0 || point.x > m.getCanvas().clientWidth || point.y > m.getCanvas().clientHeight) return [];
                 return [{ properties: f.properties, lng, lat }];
               });
             const cities = propsRef.current.layer === "travel"
               ? propsRef.current.places.filter((p) => p.kind === "city") : [];
-            const filter = ["all", cityFilter(zoom, zoom >= 5.5 && zoom < 8 ? sparseCityNames(features, zoom) : null), checkInExclusion(cities)];
+            const selected = propsRef.current.layer === "travel" ? propsRef.current.selectedCity : null;
+            const exclusions = selected && !cities.some((city) => city.id === selected.id) ? [...cities, selected] : cities;
+            const capped = zoom < 4 || zoom >= 5.5 && zoom < 8 ? sparseCityNames(features, zoom) : null;
+            const filter = ["all", cityFilter(zoom, capped), checkInExclusion(exclusions)];
             const key = JSON.stringify(filter);
             if (key !== lastFilter) {
               lastFilter = key;
@@ -264,25 +292,61 @@ export default function WorldMap(props: Props) {
           if (!cancelled) setReady(true);
         });
 
+        const clearSelection = () => {
+          propsRef.current.onSelect(null);
+          propsRef.current.onCountrySelect(null);
+        };
+        const countryAt = (point: maplibregl.Point): CountrySelection | null => {
+          const hit = m.queryRenderedFeatures(point, { layers: [COUNTRY_HIT] })[0];
+          const code: unknown = hit?.properties["code"];
+          return typeof code === "string" && /^[A-Z]{2}$/.test(code) ? { code } : null;
+        };
         const cafeLayers = ["cafe-points", "cafe-clusters"];
         m.on("click", (e) => {
           // MapLibre dispatches its map click before the DOM marker listener.
-          // Do not clear selection when the click originated from a city pin.
+          // Do not clear selection when the click originated from a custom pin.
           const target = e.originalEvent.target;
           if (target instanceof Element && target.closest(".city-pin, .cafe-selection")) return;
           if (Date.now() < suppressClickUntil) return;
-          const hits = m.getLayer("cafe-points")
-            ? m.queryRenderedFeatures(e.point, { layers: cafeLayers })
-            : [];
+
+          if (propsRef.current.layer === "travel") {
+            if (m.getZoom() < 4) {
+              const country = countryAt(e.point);
+              propsRef.current.onSelect(null);
+              propsRef.current.onCountrySelect(country);
+              return;
+            }
+            const label = m.queryRenderedFeatures(e.point, { layers: [CITY_LABEL] })
+              .find((feature) => feature.properties["class"] === "city" && pointCoordinates(feature));
+            const coordinates = label ? pointCoordinates(label) : null;
+            if (label && coordinates) {
+              const [lng, lat] = coordinates;
+              const country = countryAt(m.project([lng, lat]));
+              const candidate = cityFromBaseProperties(label.properties, { lat, lng }, country?.code ?? null);
+              if (candidate) {
+                propsRef.current.onCountrySelect(null);
+                propsRef.current.onCityPick(candidate);
+                return;
+              }
+            }
+            const country = countryAt(e.point);
+            if (country) {
+              propsRef.current.onCountrySelect(null);
+              propsRef.current.onBlankLand({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+            } else {
+              clearSelection();
+            }
+            return;
+          }
+
+          const hits = m.getLayer("cafe-points") ? m.queryRenderedFeatures(e.point, { layers: cafeLayers }) : [];
           const hit = hits[0];
           if (hit) {
             const clusterId: unknown = hit.properties["cluster_id"];
             if (typeof clusterId === "number") {
               const source = m.getSource<GeoJSONSource>("cafes");
               const center = (hit.geometry as unknown as { coordinates: [number, number] }).coordinates;
-              void source?.getClusterExpansionZoom(clusterId).then((zoom) => {
-                m.easeTo({ center, zoom });
-              });
+              void source?.getClusterExpansionZoom(clusterId).then((zoom) => m.easeTo({ center, zoom }));
               return;
             }
             const id: unknown = hit.properties["id"];
@@ -293,11 +357,11 @@ export default function WorldMap(props: Props) {
             propsRef.current.onPlace({ lat: e.lngLat.lat, lng: e.lngLat.lng });
             return;
           }
-          propsRef.current.onSelect(null);
+          clearSelection();
         });
-        for (const id of cafeLayers) {
+        for (const id of [...cafeLayers, CITY_LABEL]) {
           m.on("mouseenter", id, () => (m.getCanvas().style.cursor = "pointer"));
-          m.on("mouseleave", id, () => (m.getCanvas().style.cursor = ""));
+          m.on("mouseleave", id, () => (m.getCanvas().style.cursor = propsRef.current.placing ? "crosshair" : ""));
         }
 
         // Long-press on the coffee layer drops a new café.
@@ -340,7 +404,7 @@ export default function WorldMap(props: Props) {
     };
   }, []);
 
-  const { layer, places, firstLetter, secondLetter, placing, selectedId } = props;
+  const { layer, places, firstLetter, secondLetter, placing, selectedId, selectedCity, selectedCountryCode, liftCountries, focus } = props;
 
   // Language changes affect labels only: preserve center, zoom and sources.
   useEffect(() => {
@@ -380,9 +444,7 @@ export default function WorldMap(props: Props) {
         })),
       });
     });
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [ready, places, firstLetter, secondLetter]);
 
   // The selected café floats independently of clusters; only its inner artwork
@@ -424,11 +486,13 @@ export default function WorldMap(props: Props) {
     return () => { cancelled = true; selectedMarkerRef.current?.remove(); selectedMarkerRef.current = null; };
   }, [ready, layer, places, selectedId, firstLetter, secondLetter]);
 
-  // City pins and the country tint.
+  // City pins and selected-city artwork. Country tint is selection-only, never visit-based.
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
-    const cities = places.filter((p) => p.kind === "city");
+    const savedCities = places.filter((p) => p.kind === "city");
+    const cities = selectedCity && !savedCities.some((city) => city.id === selectedCity.id)
+      ? [...savedCities, selectedCity] : savedCities;
     const markers = markersRef.current;
     const seen = new Set<string>();
     for (const city of cities) {
@@ -437,21 +501,42 @@ export default function WorldMap(props: Props) {
       if (!marker) {
         const el = document.createElement("button");
         el.type = "button";
-        el.className = "city-pin";
+        const artwork = document.createElement("span");
+        artwork.className = "city-pin-art";
+        el.append(artwork);
         el.addEventListener("click", (event) => {
           event.stopPropagation();
+          propsRef.current.onCountrySelect(null);
           propsRef.current.onSelect(city.id);
         });
         marker = new maplibregl.Marker({ element: el }).setLngLat([city.lng, city.lat]);
         markers.set(city.id, marker);
       }
       const el = marker.getElement();
+      const artwork = el.firstElementChild as HTMLElement;
+      const selected = selectedCity?.id === city.id;
       const colors = STATUS_COLORS[city.status];
+      el.className = `city-pin${selected ? " is-selected" : ""}${selectedCity && !selected ? " city-pin-dimmed" : ""}`;
       el.style.backgroundColor = colors.fill;
       el.style.color = colors.text;
-      el.style.borderColor = city.status === "none" ? colors.stroke : "#FFFDF8";
-      el.textContent = statusLabel(city.status, firstLetter, secondLetter);
+      artwork.style.borderColor = city.status === "none" ? colors.stroke : "#FFFDF8";
+      const label = statusLabel(city.status, firstLetter, secondLetter);
+      artwork.replaceChildren();
+      if (selected) {
+        const name = document.createElement("span");
+        name.textContent = city.name;
+        artwork.append(name);
+        if (label) {
+          const badge = document.createElement("span");
+          badge.className = "city-pin-status";
+          badge.textContent = label;
+          artwork.append(badge);
+        }
+      } else {
+        artwork.textContent = label || "•";
+      }
       el.setAttribute("aria-label", city.name);
+      el.setAttribute("aria-pressed", String(selected));
       el.title = city.name;
       marker.setLngLat([city.lng, city.lat]);
       if (layer === "travel") marker.addTo(map);
@@ -466,33 +551,63 @@ export default function WorldMap(props: Props) {
     map.getSource<GeoJSONSource>(LABEL_COLLISIONS)?.setData({ type: "FeatureCollection",
       features: layer === "travel" ? cities.map((city) => ({ type: "Feature",
         geometry: { type: "Point", coordinates: [city.lng, city.lat] },
-        properties: { label: statusLabel(city.status, firstLetter, secondLetter) || "●" } })) : [] });
+        properties: { label: selectedCity?.id === city.id ? city.name : statusLabel(city.status, firstLetter, secondLetter) || "●",
+          size: selectedCity?.id === city.id ? 18 : 30, sort: selectedCity?.id === city.id ? 20000 : 10000 } })) : [] });
     refreshLabelsRef.current?.();
+  }, [ready, places, layer, firstLetter, secondLetter, selectedCity]);
 
-    const byCountry = new Map<string, Status[]>();
-    for (const city of cities) {
-      if (!city.countryCode) continue;
-      const code = city.countryCode.toUpperCase();
-      byCountry.set(code, [...(byCountry.get(code) ?? []), city.status]);
+  // Selected city circle plus a two-second fading halo, without recreating layers.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const city = layer === "travel" ? selectedCity : null;
+    map.getSource<GeoJSONSource>(SELECTED_CITY)?.setData({ type: "FeatureCollection", features: city ? [{
+      type: "Feature", geometry: { type: "Point", coordinates: [city.lng, city.lat] },
+      properties: { color: STATUS_COLORS[city.status].fill },
+    }] : [] });
+    for (const id of ["selected-city-halo", "selected-city-circle"]) {
+      map.setLayoutProperty(id, "visibility", city ? "visible" : "none");
     }
-    const pairs: string[] = [];
-    const codes: string[] = [];
-    for (const [code, statuses] of byCountry) {
-      const status = countryStatus(statuses);
-      if (status === "none") continue;
-      codes.push(code);
-      pairs.push(code, STATUS_COLORS[status].fill);
-    }
-    map.setFilter("country-fill", ["in", ["get", "code"], ["literal", codes]]);
-    if (codes.length > 0) {
-      map.setPaintProperty("country-fill", "fill-color", [
-        "match",
-        ["get", "code"],
-        ...pairs,
-        "#FFE49A",
-      ] as unknown as maplibregl.ExpressionSpecification);
-    }
-  }, [ready, places, layer, firstLetter, secondLetter]);
+    let frame = 0;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const animate = (now: number) => {
+      const phase = (now % 2000) / 2000;
+      map.setPaintProperty("selected-city-halo", "circle-radius", 26 + phase * 18);
+      map.setPaintProperty("selected-city-halo", "circle-opacity", reduced ? 0.12 : 0.25 * (1 - phase));
+      if (city && !reduced) frame = requestAnimationFrame(animate);
+    };
+    if (city) frame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frame);
+  }, [ready, layer, selectedCity]);
+
+  // Low-zoom country selection uses feature-state only.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const apply = () => {
+      const seen = new Set<string>();
+      for (const feature of map.querySourceFeatures("countries")) {
+        const code = String(feature.properties["code"] ?? "");
+        const id = feature.id ?? code;
+        if (!code || seen.has(`${String(id)}:${code}`)) continue;
+        seen.add(`${String(id)}:${code}`);
+        map.setFeatureState({ source: "countries", id }, {
+          selected: code === selectedCountryCode,
+          dimmed: selectedCountryCode !== null && code !== selectedCountryCode,
+        });
+      }
+    };
+    apply();
+    map.once("idle", apply);
+  }, [ready, selectedCountryCode]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    const active = layer === "travel" && selectedCountryCode !== null;
+    map.setLayoutProperty("country-extrusion", "visibility", active && liftCountries ? "visible" : "none");
+    map.easeTo({ pitch: active && liftCountries ? 28 : 0, duration: 500 });
+  }, [ready, layer, selectedCountryCode, liftCountries]);
 
   // Switch between the two layers.
   useEffect(() => {
@@ -502,7 +617,9 @@ export default function WorldMap(props: Props) {
     for (const id of ["cafe-clusters", "cafe-cluster-count", "cafe-points"]) {
       map.setLayoutProperty(id, "visibility", coffee);
     }
-    map.setLayoutProperty("country-fill", "visibility", layer === "travel" ? "visible" : "none");
+    for (const id of ["country-fill", "country-outline"]) {
+      map.setLayoutProperty(id, "visibility", layer === "travel" ? "visible" : "none");
+    }
   }, [ready, layer]);
 
   useEffect(() => {
@@ -510,9 +627,47 @@ export default function WorldMap(props: Props) {
     if (ready && map) map.getCanvas().style.cursor = placing ? "crosshair" : "";
   }, [ready, placing]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (ready && map && focus) map.easeTo({ center: [focus.lng, focus.lat], duration: 650 });
+  }, [ready, focus]);
+
+  useEffect(() => {
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || !propsRef.current.selectedId && !propsRef.current.selectedCountryCode) return;
+      propsRef.current.onSelect(null);
+      propsRef.current.onCountrySelect(null);
+    };
+    window.addEventListener("keydown", cancel);
+    return () => window.removeEventListener("keydown", cancel);
+  }, []);
+
+  const resetUsView = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    props.onSelect(null);
+    props.onCountrySelect(null);
+    map.easeTo({ pitch: 0, bearing: 0, duration: 0 });
+    map.fitBounds(US_BOUNDS, { padding: 40, duration: 800 });
+  };
+
   return (
     <div className="absolute inset-0 bg-background">
       <div ref={containerRef} className="h-full w-full" data-testid="world-map" data-ready={ready} />
+      <div className="absolute top-24 left-3 flex flex-col overflow-hidden rounded-2xl border-2 border-dashed border-border bg-card/95 shadow-soft sm:top-28 sm:left-4">
+        <Button variant="plain" size="plain" type="button" aria-label={t("zoomIn")} title={t("zoomIn")}
+          className="rounded-none p-3 hover:bg-secondary" onClick={() => mapRef.current?.zoomIn({ duration: 250 })}>
+          <Plus className="h-5 w-5" />
+        </Button>
+        <Button variant="plain" size="plain" type="button" aria-label={t("zoomOut")} title={t("zoomOut")}
+          className="rounded-none border-y p-3 hover:bg-secondary" onClick={() => mapRef.current?.zoomOut({ duration: 250 })}>
+          <Minus className="h-5 w-5" />
+        </Button>
+        <Button variant="plain" size="plain" type="button" aria-label={t("resetUsView")} title={t("resetUsView")}
+          data-testid="reset-us-view" className="rounded-none p-3 hover:bg-secondary" onClick={resetUsView}>
+          <House className="h-5 w-5" />
+        </Button>
+      </div>
       {failed && (
         <p className="absolute inset-x-0 top-1/2 text-center text-sm text-muted-foreground">
           {t("loadFailed")}

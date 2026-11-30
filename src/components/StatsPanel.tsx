@@ -59,6 +59,8 @@ export function StatsPanel({
   cities,
   countries,
   onSupplement,
+  liftCountries,
+  onLiftCountriesChange,
 }: {
   layer: "coffee" | "travel";
   map: MapRow;
@@ -69,6 +71,8 @@ export function StatsPanel({
   cities: Counts;
   countries: number;
   onSupplement: () => void;
+  liftCountries: boolean;
+  onLiftCountriesChange: (enabled: boolean) => void;
 }) {
   const { t, lang, setLang, languageSaving, languageError } = useI18n();
   const queryClient = useQueryClient();
@@ -205,6 +209,16 @@ export function StatsPanel({
             </div>
             {languageError && <p role="alert" className="mt-2 text-xs text-destructive">{t("languageSaveFailed")}</p>}
           </div>
+          {layer === "travel" && (
+            <Button variant="plain" size="plain" type="button" role="switch" aria-checked={liftCountries}
+              onClick={() => onLiftCountriesChange(!liftCountries)}
+              className="flex w-full items-center justify-between rounded-2xl bg-secondary px-3 py-2 text-sm font-semibold">
+              <span>{t("liftCountries")}</span>
+              <span aria-hidden className={`relative h-6 w-11 rounded-full transition-colors ${liftCountries ? "bg-primary" : "bg-unvisited-border"}`}>
+                <span className={`absolute top-1 h-4 w-4 rounded-full bg-card shadow-soft transition-transform ${liftCountries ? "translate-x-6" : "translate-x-1"}`} />
+              </span>
+            </Button>
+          )}
           {layer === "coffee" && <Button variant="outline" className="w-full rounded-full" onClick={onSupplement}>{t("supplementBlueBottle")}</Button>}
           <Button variant="plain" size="plain"
             type="button"
