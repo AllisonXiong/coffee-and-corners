@@ -194,7 +194,7 @@ export default function WorldMap(props: Props) {
               ["boolean", ["feature-state", "selected"], false], 2, 0] } }, firstSymbol);
           m.addLayer({ id: "country-extrusion", type: "fill-extrusion", source: "countries",
             layout: { visibility: "none" },
-            paint: { "fill-extrusion-color": "#FFE49A", "fill-extrusion-base": 0,
+            paint: { "fill-extrusion-color": ["case", ["boolean", ["feature-state", "selected"], false], "#FFE49A", "transparent"], "fill-extrusion-base": 0,
               "fill-extrusion-height": ["case", ["boolean", ["feature-state", "selected"], false], 12000, 0],
               "fill-extrusion-opacity": 0.42 } }, firstSymbol);
           m.addSource(SELECTED_CITY, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -306,8 +306,14 @@ export default function WorldMap(props: Props) {
           // MapLibre dispatches its map click before the DOM marker listener.
           // Do not clear selection when the click originated from a custom pin.
           const target = e.originalEvent.target;
-          if (target instanceof Element && target.closest(".city-pin, .cafe-selection")) return;
+          if (target instanceof Element && target.closest(".cafe-selection")) return;
           if (Date.now() < suppressClickUntil) return;
+          const cityPin = target instanceof Element ? target.closest<HTMLElement>(".city-pin") : null;
+          if (cityPin && propsRef.current.layer === "travel") {
+            const id = cityPin.dataset["placeId"];
+            if (id) propsRef.current.onSelect(id);
+            return;
+          }
 
           if (propsRef.current.layer === "travel") {
             if (m.getZoom() < 4) {
@@ -504,11 +510,7 @@ export default function WorldMap(props: Props) {
         const artwork = document.createElement("span");
         artwork.className = "city-pin-art";
         el.append(artwork);
-        el.addEventListener("click", (event) => {
-          event.stopPropagation();
-          propsRef.current.onCountrySelect(null);
-          propsRef.current.onSelect(city.id);
-        });
+        el.dataset["placeId"] = city.id;
         marker = new maplibregl.Marker({ element: el }).setLngLat([city.lng, city.lat]);
         markers.set(city.id, marker);
       }
@@ -517,7 +519,7 @@ export default function WorldMap(props: Props) {
       const selected = selectedCity?.id === city.id;
       const colors = STATUS_COLORS[city.status];
       el.className = `city-pin${selected ? " is-selected" : ""}${selectedCity && !selected ? " city-pin-dimmed" : ""}`;
-      el.style.backgroundColor = colors.fill;
+      artwork.style.backgroundColor = colors.fill;
       el.style.color = colors.text;
       artwork.style.borderColor = city.status === "none" ? colors.stroke : "#FFFDF8";
       const label = statusLabel(city.status, firstLetter, secondLetter);
@@ -605,6 +607,7 @@ export default function WorldMap(props: Props) {
     const map = mapRef.current;
     if (!ready || !map) return;
     const active = layer === "travel" && selectedCountryCode !== null;
+    map.setFilter("country-extrusion", ["==", ["get", "code"], selectedCountryCode ?? ""]);
     map.setLayoutProperty("country-extrusion", "visibility", active && liftCountries ? "visible" : "none");
     map.easeTo({ pitch: active && liftCountries ? 28 : 0, duration: 500 });
   }, [ready, layer, selectedCountryCode, liftCountries]);
@@ -654,7 +657,7 @@ export default function WorldMap(props: Props) {
   return (
     <div className="absolute inset-0 bg-background">
       <div ref={containerRef} className="h-full w-full" data-testid="world-map" data-ready={ready} />
-      <div className="absolute top-24 left-3 flex flex-col overflow-hidden rounded-2xl border-2 border-dashed border-border bg-card/95 shadow-soft sm:top-28 sm:left-4">
+      <div className="absolute top-36 left-3 flex flex-col overflow-hidden rounded-2xl border-2 border-dashed border-border bg-card/95 shadow-soft lg:top-28 sm:left-4">
         <Button variant="plain" size="plain" type="button" aria-label={t("zoomIn")} title={t("zoomIn")}
           className="rounded-none p-3 hover:bg-secondary" onClick={() => mapRef.current?.zoomIn({ duration: 250 })}>
           <Plus className="h-5 w-5" />

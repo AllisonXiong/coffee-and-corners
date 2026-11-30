@@ -110,8 +110,32 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
   const [supplementOpen, setSupplementOpen] = useState(false);
   const reverseAbortRef = useRef<AbortController | null>(null);
   const reverseRequestRef = useRef(0);
+  const selectionHistoryRef = useRef(false);
   const displayPlaces = useMemo(() => catalogPlaces(stores, data ?? { places: [], visits: [] }, map.id), [stores, data, map.id]);
   const displayVisits = useMemo(() => data ? catalogVisits(data) : [], [data]);
+
+  useEffect(() => {
+    const cancelOnBack = () => {
+      if (!selectionHistoryRef.current) return;
+      selectionHistoryRef.current = false;
+      reverseAbortRef.current?.abort();
+      setSelectedId(null);
+      setDraft(null);
+      setSelectedCountry(null);
+    };
+    window.addEventListener("popstate", cancelOnBack);
+    return () => window.removeEventListener("popstate", cancelOnBack);
+  }, []);
+
+  useEffect(() => {
+    if ((selectedId || selectedCountry) && !selectionHistoryRef.current) {
+      window.history.pushState({ ...window.history.state, mapSelection: true }, "", window.location.href);
+      selectionHistoryRef.current = true;
+    } else if (!selectedId && !selectedCountry && selectionHistoryRef.current) {
+      selectionHistoryRef.current = false;
+      window.history.back();
+    }
+  }, [selectedId, selectedCountry]);
 
   useEffect(() => {
     if (window.localStorage.getItem(LIFT_STORAGE_KEY) === "true") setLiftCountries(true);
@@ -195,6 +219,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
   );
 
   const selectPlace = useCallback((id: string | null) => {
+    reverseAbortRef.current?.abort();
     setSelectedId(id);
     setSelectedCountry(null);
     if (!id) setDraft(null);
@@ -257,7 +282,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
       if (!city) toast.error(t("noNearbyCity"));
       else chooseCity(cityResultCandidate(city));
     } catch {
-      if (!controller.signal.aborted && request === reverseRequestRef.current) toast.error(t("searchFailed"));
+      if (!controller.signal.aborted && request === reverseRequestRef.current) toast.error(t("noNearbyCity"));
     } finally {
       toast.dismiss(toastId);
     }
@@ -315,6 +340,8 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
             external_id: selected.external_id,
           });
           placeId = created.id;
+          setDraft(null);
+          setSelectedId(created.id);
         }
       }
       await setVisit.mutateAsync({ placeId, patch: visited
@@ -365,6 +392,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
               role="tab"
               aria-selected={layer === l}
               onClick={() => {
+                reverseAbortRef.current?.abort();
                 setPlacing(false);
                 setSelectedId(null);
                 setDraft(null);

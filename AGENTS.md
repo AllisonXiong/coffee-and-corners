@@ -46,3 +46,8 @@ use the editor.
 - Catalog stores use stable `store:` presentation IDs; `catalogPlaces` and `catalogVisits` normalize linked rows, hiding and progress through one shared projection.
 - User-supplemented brand stores are map-owned places, not writes to the global read-only catalog, so additions and hiding affect only the couple's map.
 - City search lives in `src/lib/city-search.ts`: bounded Photon requests fall back to Open-Meteo geocoding, and query retries are explicit so unavailable providers cannot leave the dialog waiting indefinitely.
+- City selection, localized names and 30 km/name dedupe use `src/lib/city-selection.ts`; missing English/Chinese names never fall back to unclassified local-language names.
+- City bilingual fields and completeness are stored on `places`, not a separate cities table, preserving shared visits, RLS and realtime.
+- Travel blank-land selection uses Photon reverse geocoding with a 6-second deadline and a 60 km city/town distance limit; do not add the deferred Google integration.
+- Country fill/extrusion is selection-only and uses feature-state; visits tint only their city pins, preventing national check-in coloration.
+- City selection adds one same-URL history entry so browser Back cancels selection instead of leaving the map.

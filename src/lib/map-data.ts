@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { storeIdFromPlace } from "@/lib/brand-stores";
+import { findDuplicateCity } from "@/lib/city-selection";
 
 export type MapRow = Tables<"maps">;
 export type Member = Tables<"map_members">;
@@ -186,6 +187,13 @@ export function useAddPlace(mapId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (place: NewPlace): Promise<Place> => {
+      if (place.kind === "city") {
+        const existing = await supabase.from("places").select("*").eq("map_id", mapId)
+          .eq("kind", "city").eq("archived", false);
+        if (existing.error) throw existing.error;
+        const duplicate = findDuplicateCity(existing.data, place);
+        if (duplicate) return duplicate;
+      }
       const { data, error } = await supabase
         .from("places")
         .insert({ ...place, map_id: mapId })

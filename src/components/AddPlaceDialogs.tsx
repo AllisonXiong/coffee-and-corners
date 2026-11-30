@@ -90,7 +90,6 @@ export function AddCityDialog({
                   <li key={city.externalId}>
                     <Button variant="plain" size="plain"
                       type="button"
-                      disabled={exists}
                       onClick={() =>
                         onAdd({
                           kind: "city",

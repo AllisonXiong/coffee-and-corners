@@ -30,4 +30,11 @@ describe("city selection and dedupe", () => {
   it("rejects a base label with neither English nor Chinese", () => {
     expect(cityFromBaseProperties({ name: "本地名" }, { lat: 0, lng: 0 }, null)).toBeNull();
   });
+  it("leaves missing base-map country language fields null", () => {
+    expect(cityFromBaseProperties({ name_en: "Chicago" }, { lat: 41.88, lng: -87.63 }, "US"))
+      .toMatchObject({ country_en: null, country_zh: null, name_zh: null });
+  });
+  it("never falls back to an unclassified local-language name", () => {
+    expect(localizedCityName({ name: "東京", name_en: null, name_zh: null }, "en")).toBe("—");
+  });
 });

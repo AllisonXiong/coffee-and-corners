@@ -26,11 +26,6 @@ type PhotonFeature = {
 type GeoCity = { id: number; name: string; latitude: number; longitude: number;
   feature_code: string; admin1?: string; country?: string; country_code?: string };
 
-type NominatimReverse = {
-  osm_id?: number; osm_type?: string; type?: string; name?: string; lat?: string; lon?: string;
-  address?: { city?: string; town?: string; state?: string; country?: string; country_code?: string };
-};
-
 export const CITY_SEARCH_TIMEOUT_MS = 6000;
 
 // A timer-backed deadline also works on browsers without AbortSignal.any/timeout.
@@ -114,43 +109,14 @@ export function nearestCityWithin(
   return nearest && nearest.distance <= maximumKm ? nearest.city : null;
 }
 
-export function nominatimCity(body: NominatimReverse, lang: Lang): CityResult[] {
-  const address = body.address;
-  const name = body.name || address?.city || address?.town;
-  const lat = Number(body.lat);
-  const lng = Number(body.lon);
-  if (!name || !Number.isFinite(lat) || !Number.isFinite(lng) ||
-    !["city", "town"].includes(body.type ?? "") && !address?.city && !address?.town) return [];
-  const countryCode = address?.country_code?.toUpperCase() ?? null;
-  return [{ externalId: `nominatim:${body.osm_type ?? "place"}${body.osm_id ?? `${lat},${lng}`}`,
-    name, nameEn: lang === "en" ? name : null, nameZh: lang === "zh" ? name : null,
-    region: address?.state ?? null, ...localizedCountries(countryCode, address?.country ?? null),
-    countryCode, lat, lng }];
-}
-
-/** Reverse-geocodes blank land and returns only a city/town within 60 km. */
+/** Photon-only reverse lookup: city/town results, a 6-second deadline, and a 60 km limit. */
 export async function reverseCity(
   coordinates: { lat: number; lng: number },
-  lang: Lang,
+  _lang: Lang,
   signal: AbortSignal,
 ): Promise<CityResult | null> {
-  let primaryFailed = false;
-  try {
-    const body = await fetchJson(`https://photon.komoot.io/reverse?lon=${coordinates.lng}&lat=${coordinates.lat}`, signal);
-    const nearest = nearestCityWithin(photonCities(body as { features?: PhotonFeature[] }), coordinates);
-    if (nearest) return nearest;
-  } catch (error) {
-    signal.throwIfAborted();
-    primaryFailed = true;
-  }
-  try {
-    const body = await fetchJson(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${coordinates.lat}&lon=${coordinates.lng}&zoom=10&addressdetails=1&accept-language=${lang === "zh" ? "zh-CN" : "en"}`, signal);
-    return nearestCityWithin(nominatimCity(body as NominatimReverse, lang), coordinates);
-  } catch (error) {
-    signal.throwIfAborted();
-    if (primaryFailed) throw error;
-    return null;
-  }
+  const body = await fetchJson(`https://photon.komoot.io/reverse?lon=${coordinates.lng}&lat=${coordinates.lat}&radius=60&limit=10&lang=en&osm_tag=place:city&osm_tag=place:town`, signal);
+  return nearestCityWithin(photonCities(body as { features?: PhotonFeature[] }), coordinates);
 }
 
 export function cityResultCandidate(city: CityResult): CityCandidate {

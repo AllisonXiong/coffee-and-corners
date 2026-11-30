@@ -19,6 +19,10 @@ describe("single-language base map", () => {
   it("falls back to English when Chinese is unavailable", () => {
     expect(evaluate(labelExpression("zh"), { name_en: "Chicago", name: "local" })).toBe("Chicago");
   });
+  it("falls back to Chinese in English mode, never an unclassified local name", () => {
+    expect(evaluate(labelExpression("en"), { "name:zh-Hans": "东京", name: "東京" })).toBe("东京");
+    expect(evaluate(labelExpression("en"), { name: "東京", "name:latin": "Tokyo-local" })).toBe("");
+  });
 });
 
 describe("sparse city zoom tiers", () => {

@@ -33,12 +33,12 @@ export function countryName(code: string | null | undefined, lang: Lang): string
 }
 
 export function localizedCityName(place: CityNameFields, lang: Lang): string {
-  return (lang === "zh" ? place.name_zh ?? place.name_en : place.name_en ?? place.name_zh) ?? place.name;
+  return (lang === "zh" ? place.name_zh || place.name_en : place.name_en || place.name_zh) || "—";
 }
 
 export function localizedCountryName(place: CityNameFields, lang: Lang): string | null {
   const saved = lang === "zh" ? place.country_zh ?? place.country_en : place.country_en ?? place.country_zh;
-  return saved ?? countryName(place.country_code, lang) ?? place.country ?? null;
+  return saved ?? countryName(place.country_code, lang);
 }
 
 export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
@@ -117,14 +117,16 @@ export function cityFromBaseProperties(
   if (!nameEn && !nameZh) return null;
   const osmId = properties["osm_id"];
   const osmType = properties["osm_type"];
+  const countryEn = text(properties, ["country_en", "country:en"]);
+  const countryZh = text(properties, ["country_zh", "country:zh-Hans", "country:zh"]);
   return {
     kind: "city",
     name: nameEn ?? nameZh ?? "",
     name_en: nameEn,
     name_zh: nameZh,
-    country: countryName(countryCode, "en"),
-    country_en: countryName(countryCode, "en"),
-    country_zh: countryName(countryCode, "zh"),
+    country: countryEn ?? countryZh,
+    country_en: countryEn,
+    country_zh: countryZh,
     country_code: countryCode?.toUpperCase() ?? null,
     ...coordinates,
     external_id: typeof osmId === "number" && typeof osmType === "string" ? `${osmType}${osmId}` : null,

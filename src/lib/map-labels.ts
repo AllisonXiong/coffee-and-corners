@@ -1,12 +1,12 @@
 import type { Lang } from "@/lib/i18n";
 
 export const LABEL_FIELDS = {
-  zh: ["name:zh-Hans", "name:zh", "name_zh", "name_en", "name:en", "name"],
-  en: ["name_en", "name:en", "name:latin", "name"],
+  zh: ["name:zh-Hans", "name:zh", "name_zh", "name_en", "name:en"],
+  en: ["name_en", "name:en", "name:zh-Hans", "name:zh", "name_zh"],
 } as const;
 
 export function labelExpression(lang: Lang): unknown[] {
-  return ["coalesce", ...LABEL_FIELDS[lang].map((field) => ["get", field])];
+  return ["coalesce", ...LABEL_FIELDS[lang].map((field) => ["get", field]), ""];
 }
 
 export type LabelFeature = {
