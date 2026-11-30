@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { Plus } from "lucide-react";
 
 import { rpcErrorKey } from "@/components/Onboarding";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -57,6 +58,7 @@ export function StatsPanel({
   otherCafes,
   cities,
   countries,
+  onSupplement,
 }: {
   layer: "coffee" | "travel";
   map: MapRow;
@@ -66,6 +68,7 @@ export function StatsPanel({
   otherCafes: number;
   cities: Counts;
   countries: number;
+  onSupplement: () => void;
 }) {
   const { t, lang, setLang, languageSaving, languageError } = useI18n();
   const queryClient = useQueryClient();
@@ -106,7 +109,9 @@ export function StatsPanel({
             <p className="whitespace-nowrap">
               {t("blueBottle")}: <StatusCounts counts={blueBottle} first={firstLetter} second={secondLetter} />
               <span className="text-muted-foreground"> / {total(blueBottle)}</span>
+              <Button variant="plain" size="plain" className="ml-1 inline-flex align-middle" aria-label={t("supplementBlueBottle")} title={t("supplementBlueBottle")} onClick={onSupplement}><Plus className="h-4 w-4" /></Button>
             </p>
+            <p className="text-[10px] text-muted-foreground">{t("storeListHint")}</p>
             <p className="text-muted-foreground">
               {t("otherCafes")} {otherCafes}
             </p>
@@ -200,6 +205,7 @@ export function StatsPanel({
             </div>
             {languageError && <p role="alert" className="mt-2 text-xs text-destructive">{t("languageSaveFailed")}</p>}
           </div>
+          {layer === "coffee" && <Button variant="outline" className="w-full rounded-full" onClick={onSupplement}>{t("supplementBlueBottle")}</Button>}
           <Button variant="plain" size="plain"
             type="button"
             onClick={() => void signOut()}

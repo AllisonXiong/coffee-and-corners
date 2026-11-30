@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useI18n } from "@/lib/i18n";
 import type { NewPlace } from "@/lib/map-data";
+import { validStoreCoordinates } from "@/lib/brand-stores";
 
 type CityResult = {
   externalId: string;
@@ -178,47 +179,59 @@ export function AddCafeDialog({
   onClose,
   onAdd,
   pending,
+  supplementOpen = false,
+  onSupplementClose,
+  error = false,
 }: {
   coords: { lat: number; lng: number } | null;
   onClose: () => void;
   onAdd: (place: NewPlace) => void;
   pending: boolean;
+  supplementOpen?: boolean;
+  onSupplementClose: () => void;
+  error?: boolean;
 }) {
   const { t } = useI18n();
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [brand, setBrand] = useState<"blue_bottle" | "other" | null>(null);
+  const [latitude, setLatitude] = useState("");
+  const [longitude, setLongitude] = useState("");
 
   useEffect(() => {
-    if (coords) {
+    if (coords || supplementOpen) {
       setName("");
       setAddress("");
       setBrand(null);
+      setLatitude("");
+      setLongitude("");
     }
-  }, [coords]);
+  }, [coords, supplementOpen]);
 
   // Until the user picks, a name that mentions Blue Bottle counts as one.
-  const effectiveBrand = brand ?? (/blue\s*bottle/i.test(name) ? "blue_bottle" : "other");
+  const effectiveBrand = supplementOpen ? "blue_bottle" : brand ?? (/blue\s*bottle/i.test(name) ? "blue_bottle" : "other");
+  const close = () => { onClose(); onSupplementClose(); };
+  const valid = !supplementOpen || (latitude.trim() !== "" && longitude.trim() !== "" && address.trim() !== "" && validStoreCoordinates(Number(latitude), Number(longitude)));
 
   return (
-    <Dialog open={coords !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={coords !== null || supplementOpen} onOpenChange={(open) => !open && close()}>
       <DialogContent className="rounded-3xl border-2 border-dashed sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="font-display text-2xl">☕ {t("addCafe")}</DialogTitle>
+          <DialogTitle className="font-display text-2xl">☕ {t(supplementOpen ? "supplementBlueBottle" : "addCafe")}</DialogTitle>
           <DialogDescription className="sr-only">{t("cafeName")}</DialogDescription>
         </DialogHeader>
         <form
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!coords || !name.trim()) return;
+            if ((!coords && !supplementOpen) || !name.trim() || !valid) return;
             onAdd({
               kind: "cafe",
               name: name.trim(),
               address: address.trim() || null,
               brand: effectiveBrand,
-              lat: coords.lat,
-              lng: coords.lng,
+              lat: supplementOpen ? Number(latitude) : coords?.lat ?? 0,
+              lng: supplementOpen ? Number(longitude) : coords?.lng ?? 0,
             });
           }}
         >
@@ -234,7 +247,7 @@ export function AddCafeDialog({
               className="h-12 rounded-2xl"
             />
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          {!supplementOpen && <div className="grid grid-cols-2 gap-2">
             {(["blue_bottle", "other"] as const).map((b) => (
               <Button variant="plain" size="plain"
                 key={b}
@@ -250,24 +263,32 @@ export function AddCafeDialog({
                 {t(b === "blue_bottle" ? "kindBlueBottle" : "kindOther")}
               </Button>
             ))}
-          </div>
+          </div>}
           <div className="space-y-1.5">
-            <Label htmlFor="cafe-address">{t("address")}</Label>
+            <Label htmlFor="cafe-address">{t(supplementOpen ? "storeAddress" : "address")}</Label>
             <Input
               id="cafe-address"
               value={address}
               maxLength={300}
+              required={supplementOpen}
               onChange={(e) => setAddress(e.target.value)}
               className="h-12 rounded-2xl"
             />
           </div>
+          {supplementOpen && <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5"><Label htmlFor="store-lat">{t("latitude")}</Label>
+              <Input id="store-lat" type="number" step="any" min={-90} max={90} required value={latitude} onChange={(e) => setLatitude(e.target.value)} /></div>
+            <div className="space-y-1.5"><Label htmlFor="store-lng">{t("longitude")}</Label>
+              <Input id="store-lng" type="number" step="any" min={-180} max={180} required value={longitude} onChange={(e) => setLongitude(e.target.value)} /></div>
+          </div>}
+          {error && <p role="alert" className="text-sm text-destructive">{t("errGeneric")}</p>}
           <div className="flex gap-2">
-            <Button type="button" variant="outline" className="h-11 flex-1 rounded-full" onClick={onClose}>
+            <Button type="button" variant="outline" className="h-11 flex-1 rounded-full" onClick={close}>
               {t("cancel")}
             </Button>
             <Button
               type="submit"
-              disabled={!name.trim() || pending}
+              disabled={!name.trim() || !valid || pending}
               className="h-11 flex-1 rounded-full font-display"
             >
               {t("save")}

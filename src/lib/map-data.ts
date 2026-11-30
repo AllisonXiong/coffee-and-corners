@@ -3,12 +3,32 @@ import { useEffect } from "react";
 
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
+import { storeIdFromPlace } from "@/lib/brand-stores";
 
 export type MapRow = Tables<"maps">;
 export type Member = Tables<"map_members">;
 export type Place = Tables<"places">;
 export type Visit = Tables<"visits">;
 export type MapData = { places: Place[]; visits: Visit[] };
+
+export const brandStoresQuery = () => queryOptions({
+  queryKey: ["brand-stores"],
+  queryFn: async () => {
+    const { data, error } = await supabase.from("brand_stores").select("*").order("id");
+    if (error) throw error;
+    return data;
+  },
+  staleTime: 60 * 60_000,
+});
+
+async function resolvedPlaceId(mapId: string, placeId: string): Promise<string> {
+  const storeId = storeIdFromPlace(placeId);
+  if (!storeId) return placeId;
+  const { data, error } = await supabase.rpc("ensure_brand_store_place", { _map_id: mapId, _store_id: storeId });
+  if (error) throw error;
+  if (!data) throw new Error("Store not found");
+  return data;
+}
 
 export const membershipQuery = (userId: string) =>
   queryOptions({
@@ -36,7 +56,7 @@ export const mapDataQuery = (mapId: string) =>
     queryKey: ["mapdata", mapId],
     queryFn: async (): Promise<MapData> => {
       const [places, visits] = await Promise.all([
-        supabase.from("places").select("*").eq("map_id", mapId).eq("archived", false),
+        supabase.from("places").select("*").eq("map_id", mapId),
         supabase.from("visits").select("*").eq("map_id", mapId),
       ]);
       if (places.error) throw places.error;
@@ -100,9 +120,10 @@ export function useSetVisit(mapId: string, userId: string) {
   const key = ["mapdata", mapId] as const;
   return useMutation({
     mutationFn: async ({ placeId, patch }: { placeId: string; patch: VisitPatch }) => {
+      const actualId = await resolvedPlaceId(mapId, placeId);
       const { error } = await supabase.from("visits").upsert(
         {
-          place_id: placeId,
+          place_id: actualId,
           map_id: mapId,
           user_id: userId,
           ...patch,
@@ -116,8 +137,10 @@ export function useSetVisit(mapId: string, userId: string) {
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<MapData>(key);
       if (previous) {
+        const storeId = storeIdFromPlace(placeId);
+        const linkedId = storeId ? previous.places.find((p) => p.brand_store_id === storeId)?.id : undefined;
         const existing = previous.visits.find(
-          (v) => v.place_id === placeId && v.user_id === userId,
+          (v) => (v.place_id === placeId || v.place_id === linkedId) && v.user_id === userId,
         );
         const next: Visit = {
           id: existing?.id ?? `optimistic-${placeId}`,
@@ -182,7 +205,8 @@ export function useArchivePlace(mapId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (placeId: string) => {
-      const { error } = await supabase.from("places").update({ archived: true }).eq("id", placeId);
+      const actualId = await resolvedPlaceId(mapId, placeId);
+      const { error } = await supabase.from("places").update({ archived: true }).eq("id", actualId).eq("map_id", mapId);
       if (error) throw error;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["mapdata", mapId] }),

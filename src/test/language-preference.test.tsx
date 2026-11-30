@@ -18,6 +18,12 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("global language preference", () => {
+  it("handles restored accounts whose profile metadata is null", async () => {
+    auth.getSession.mockResolvedValue({ data: { session: { user: { id: "owner", user_metadata: null } } } });
+    mount();
+    await waitFor(() => expect(auth.updateUser).toHaveBeenCalledWith({ data: { language: "en" } }));
+    expect(controller?.lang).toBe("en");
+  });
   it("defaults to English on a new device", async () => {
     mount();
     await waitFor(() => expect(controller?.lang).toBe("en"));

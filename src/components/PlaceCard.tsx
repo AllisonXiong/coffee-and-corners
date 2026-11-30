@@ -3,9 +3,10 @@ import { ExternalLink, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useI18n } from "@/lib/i18n";
-import type { Member, Place, Visit, VisitPatch } from "@/lib/map-data";
+import type { Member, Visit, VisitPatch } from "@/lib/map-data";
 import { cafeIconSvg, marshmallowSvg, svgUrl } from "@/lib/marker-art";
 import { placeStatus } from "@/lib/status";
+import { needsVerification, type DisplayPlace } from "@/lib/brand-stores";
 
 const slotClasses = {
   1: "bg-me text-me-foreground border-me",
@@ -27,7 +28,7 @@ export function PlaceCard({
   onRemove,
   onClose,
 }: {
-  place: Place;
+  place: DisplayPlace;
   visits: Visit[];
   members: Member[];
   userId: string;
@@ -76,8 +77,8 @@ export function PlaceCard({
           </span>
         )}
         <div className="min-w-0">
-          <h2 className="truncate font-display text-2xl font-semibold">{place.name}</h2>
-          {subtitle && <p className="truncate text-sm text-muted-foreground">{subtitle}</p>}
+          <h2 className="font-display text-2xl font-semibold break-words">{place.name}</h2>
+          {subtitle && <p className="text-sm text-muted-foreground break-words">{subtitle}</p>}
           {place.kind === "cafe" && (
             <a
               href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`}
@@ -98,6 +99,8 @@ export function PlaceCard({
           <X className="h-5 w-5" />
         </Button>
       </div>
+
+      {needsVerification(place.confidence) && <p className="mt-3 rounded-xl bg-both px-3 py-2 text-sm text-both-foreground">{t("storeUnverified")}</p>}
 
       <div className="mt-4 grid grid-cols-2 gap-3">
         {([1, 2] as const).map((slot) => {
@@ -195,11 +198,11 @@ export function PlaceCard({
       <Button variant="plain" size="plain"
         type="button"
         onClick={() => {
-          if (window.confirm(t("removeConfirm"))) onRemove();
+          if (window.confirm(t(place.brand === "blue_bottle" ? "hideStoreConfirm" : "removeConfirm"))) onRemove();
         }}
         className="mt-4 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-destructive"
       >
-        <Trash2 className="h-3.5 w-3.5" /> {t("remove")}
+        <Trash2 className="h-3.5 w-3.5" /> {t(needsVerification(place.confidence) ? "hideClosedStore" : place.brand === "blue_bottle" ? "hideStore" : "remove")}
       </Button>
     </section>
   );

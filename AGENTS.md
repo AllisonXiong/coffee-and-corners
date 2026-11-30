@@ -42,3 +42,6 @@ use the editor.
 - Base-map language and sparse zoom filters use `src/lib/map-labels.ts`; switch text fields in place, never recreate the map, to preserve navigation.
 - DOM city pins reserve canvas collision space through a topmost invisible symbol layer; spatial exclusion prevents duplicate translated base labels without hiding distant namesakes.
 - Language preferences are saved in localStorage and Auth user metadata (non-privileged profile data); account preference takes precedence on sign-in.
+- Global brand catalogs are read-only; map-specific place rows reference stores and are materialized only by an explicit visit or hide action through `ensure_brand_store_place`, retaining existing visit RLS and realtime.
+- Catalog stores use stable `store:` presentation IDs; `catalogPlaces` and `catalogVisits` normalize linked rows, hiding and progress through one shared projection.
+- User-supplemented brand stores are map-owned places, not writes to the global read-only catalog, so additions and hiding affect only the couple's map.

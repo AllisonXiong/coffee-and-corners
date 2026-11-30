@@ -16,7 +16,7 @@ const bottle = (fill: string, stroke: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 -6 220 220"><path d="${BOTTLE_PATH}" fill="${fill}" stroke="${stroke}" stroke-width="9" stroke-linejoin="round"/></svg>`;
 
 export const blueBottleSvg = bottle("#00A8D9", "none");
-export const blueBottleHollowSvg = bottle("none", "#00A8D9");
+export const blueBottleHollowSvg = bottle("#FFFFFF", "#00A8D9");
 
 export const marshmallowSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="8" cy="8" r="5" fill="#FFDDE6" stroke="#F2A9BA" stroke-width="1.2"/><circle cx="24" cy="8" r="5" fill="#FFDDE6" stroke="#F2A9BA" stroke-width="1.2"/><circle cx="16" cy="18" r="12" fill="#FFF3F6" stroke="#F2A9BA" stroke-width="1.2"/><ellipse cx="11.5" cy="17" rx="1.3" ry="1.9" fill="#2B2B2B"/><ellipse cx="20.5" cy="17" rx="1.3" ry="1.9" fill="#2B2B2B"/><ellipse cx="16" cy="21.5" rx="2" ry="1.4" fill="#F58CA5"/></svg>`;
 
@@ -29,9 +29,12 @@ export type Brand = "blue_bottle" | "other";
  * member's show the Blue Bottle mark or the cup; unvisited shows a hollow outline.
  */
 export function cafeIconSvg(brand: Brand, status: Status): string {
+  if (brand === "blue_bottle") {
+    return status === "none" ? blueBottleHollowSvg : bottle(STATUS_COLORS[status].fill, "#00A8D9");
+  }
   if (status === "first") return bearSvg;
-  if (status === "none") return brand === "blue_bottle" ? blueBottleHollowSvg : cupHollowSvg;
-  return brand === "blue_bottle" ? blueBottleSvg : cupSvg;
+  if (status === "none") return cupHollowSvg;
+  return cupSvg;
 }
 
 const W = 64;
@@ -88,8 +91,8 @@ export async function drawCafeMarker(
   ctx.beginPath();
   ctx.arc(32, 30, 23, 0, Math.PI * 2);
   ctx.lineWidth = 2.5;
-  ctx.strokeStyle = status === "none" ? STATUS_COLORS.none.stroke : colors.fill;
-  if (status === "none") ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = status === "none" ? (brand === "blue_bottle" ? "#00A8D9" : STATUS_COLORS.none.stroke) : colors.fill;
+  if (status === "none" && brand !== "blue_bottle") ctx.setLineDash([4, 3]);
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.drawImage(icon, 16, 14, 32, 32);

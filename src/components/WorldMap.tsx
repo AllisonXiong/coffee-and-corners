@@ -35,6 +35,7 @@ type Props = {
   firstLetter: string;
   secondLetter: string;
   placing: boolean;
+  selectedId: string | null;
   onSelect: (placeId: string | null) => void;
   onPlace: (coords: { lat: number; lng: number }) => void;
 };
@@ -122,6 +123,8 @@ export default function WorldMap(props: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef(new Map<string, maplibregl.Marker>());
+  const selectedMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const lastSelectedStatusRef = useRef<{ id: string; status: Status } | null>(null);
   const propsRef = useRef(props);
   const refreshLabelsRef = useRef<(() => void) | null>(null);
   propsRef.current = props;
@@ -266,7 +269,7 @@ export default function WorldMap(props: Props) {
           // MapLibre dispatches its map click before the DOM marker listener.
           // Do not clear selection when the click originated from a city pin.
           const target = e.originalEvent.target;
-          if (target instanceof Element && target.closest(".city-pin")) return;
+          if (target instanceof Element && target.closest(".city-pin, .cafe-selection")) return;
           if (Date.now() < suppressClickUntil) return;
           const hits = m.getLayer("cafe-points")
             ? m.queryRenderedFeatures(e.point, { layers: cafeLayers })
@@ -329,13 +332,15 @@ export default function WorldMap(props: Props) {
       clearTimeout(pressTimer);
       for (const marker of markers.values()) marker.remove();
       markers.clear();
+      selectedMarkerRef.current?.remove();
+      selectedMarkerRef.current = null;
       map?.remove();
       mapRef.current = null;
       refreshLabelsRef.current = null;
     };
   }, []);
 
-  const { layer, places, firstLetter, secondLetter, placing } = props;
+  const { layer, places, firstLetter, secondLetter, placing, selectedId } = props;
 
   // Language changes affect labels only: preserve center, zoom and sources.
   useEffect(() => {
@@ -379,6 +384,45 @@ export default function WorldMap(props: Props) {
       cancelled = true;
     };
   }, [ready, places, firstLetter, secondLetter]);
+
+  // The selected café floats independently of clusters; only its inner artwork
+  // is transformed, leaving MapLibre's positioning transform untouched.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    let cancelled = false;
+    selectedMarkerRef.current?.remove();
+    selectedMarkerRef.current = null;
+    const cafe = layer === "coffee" ? places.find((p) => p.id === selectedId && p.kind === "cafe") : undefined;
+    const opacity = cafe ? 0.4 : 1;
+    map.setPaintProperty("cafe-points", "icon-opacity", opacity);
+    map.setPaintProperty("cafe-clusters", "circle-opacity", opacity);
+    map.setPaintProperty("cafe-clusters", "circle-stroke-opacity", opacity);
+    map.setPaintProperty("cafe-cluster-count", "text-opacity", opacity);
+    map.setFilter("cafe-points", ["all", ["!", ["has", "point_count"]], ["!=", ["get", "id"], cafe?.id ?? ""]]);
+    if (!cafe) { lastSelectedStatusRef.current = null; return; }
+    const previous = lastSelectedStatusRef.current;
+    const bounce = previous?.id === cafe.id && previous.status !== cafe.status;
+    lastSelectedStatusRef.current = { id: cafe.id, status: cafe.status };
+    void drawCafeMarker(cafe.brand, cafe.status, statusLabel(cafe.status, firstLetter, secondLetter)).then((image) => {
+      if (cancelled) return;
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "cafe-selection";
+      el.setAttribute("aria-label", cafe.name);
+      el.setAttribute("aria-pressed", "true");
+      el.dataset["status"] = cafe.status;
+      const artwork = document.createElement("canvas");
+      artwork.width = image.width;
+      artwork.height = image.height;
+      artwork.className = `cafe-selection-art${bounce ? " cafe-bounce" : ""}`;
+      artwork.getContext("2d")?.putImageData(image, 0, 0);
+      el.append(artwork);
+      selectedMarkerRef.current = new maplibregl.Marker({ element: el, offset: CAFE_ICON_OFFSET })
+        .setLngLat([cafe.lng, cafe.lat]).addTo(map);
+    }).catch((error: unknown) => console.error(error));
+    return () => { cancelled = true; selectedMarkerRef.current?.remove(); selectedMarkerRef.current = null; };
+  }, [ready, layer, places, selectedId, firstLetter, secondLetter]);
 
   // City pins and the country tint.
   useEffect(() => {

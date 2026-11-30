@@ -13,6 +13,7 @@ import type { MapPlace } from "@/components/WorldMap";
 import { useI18n } from "@/lib/i18n";
 import {
   mapDataQuery,
+  brandStoresQuery,
   membershipQuery,
   useAddPlace,
   useArchivePlace,
@@ -23,6 +24,7 @@ import {
   type NewPlace,
 } from "@/lib/map-data";
 import { countStatuses, countryStatus, placeStatus, type Status } from "@/lib/status";
+import { catalogPlaces, catalogVisits } from "@/lib/brand-stores";
 
 const WorldMap = lazy(() => import("@/components/WorldMap"));
 
@@ -32,7 +34,10 @@ export const Route = createFileRoute("/_authenticated/map")({
   // Coffee is the default layer and stays out of the URL.
   validateSearch: (search: Record<string, unknown>): { layer?: Layer } =>
     search["layer"] === "travel" ? { layer: "travel" } : {},
-  loader: ({ context }) => context.queryClient.ensureQueryData(membershipQuery(context.userId)),
+  loader: async ({ context }) => {
+    await Promise.all([context.queryClient.ensureQueryData(membershipQuery(context.userId)),
+      context.queryClient.ensureQueryData(brandStoresQuery())]);
+  },
   head: () => ({
     meta: [
       { title: "Our Map — everywhere we've been" },
@@ -84,6 +89,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
   const layer: Layer = Route.useSearch().layer ?? "coffee";
   const navigate = Route.useNavigate();
   const { data } = useQuery(mapDataQuery(map.id));
+  const { data: stores } = useSuspenseQuery(brandStoresQuery());
   useMapRealtime(map.id, userId);
   const setVisit = useSetVisit(map.id, userId);
   const addPlace = useAddPlace(map.id);
@@ -93,6 +99,9 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
   const [cityOpen, setCityOpen] = useState(false);
   const [placing, setPlacing] = useState(false);
   const [cafeCoords, setCafeCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [supplementOpen, setSupplementOpen] = useState(false);
+  const displayPlaces = useMemo(() => catalogPlaces(stores, data ?? { places: [], visits: [] }, map.id), [stores, data, map.id]);
+  const displayVisits = useMemo(() => data ? catalogVisits(data) : [], [data]);
 
   const first = members.find((m) => m.slot === 1);
   const second = members.find((m) => m.slot === 2);
@@ -100,11 +109,10 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
   const secondLetter = second?.letter ?? "K";
 
   const places = useMemo<MapPlace[]>(() => {
-    if (!data) return [];
     const visited = new Set(
-      data.visits.filter((v) => v.visited).map((v) => `${v.place_id}:${v.user_id}`),
+      displayVisits.filter((v) => v.visited).map((v) => `${v.place_id}:${v.user_id}`),
     );
-    return data.places.map((p) => ({
+    return displayPlaces.map((p) => ({
       id: p.id,
       kind: p.kind === "city" ? "city" : "cafe",
       name: p.name,
@@ -117,7 +125,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
         second ? visited.has(`${p.id}:${second.user_id}`) : false,
       ),
     }));
-  }, [data, first, second]);
+  }, [displayPlaces, displayVisits, first, second]);
 
   const stats = useMemo(() => {
     const cafes = places.filter((p) => p.kind === "cafe");
@@ -134,17 +142,17 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
     };
   }, [places]);
 
-  const selected = data?.places.find((p) => p.id === selectedId);
+  const selected = displayPlaces.find((p) => p.id === selectedId);
   // A place on the other layer, or one the partner just removed, closes its card.
   useEffect(() => {
     if (!selectedId || !data) return;
-    const place = data.places.find((p) => p.id === selectedId);
+    const place = displayPlaces.find((p) => p.id === selectedId);
     if (!place || (place.kind === "city") !== (layer === "travel")) setSelectedId(null);
-  }, [selectedId, data, layer]);
+  }, [selectedId, data, displayPlaces, layer]);
 
   const cityIds = useMemo(
-    () => new Set((data?.places ?? []).flatMap((p) => (p.kind === "city" && p.external_id ? [p.external_id] : []))),
-    [data],
+    () => new Set(displayPlaces.flatMap((p) => (p.kind === "city" && p.external_id ? [p.external_id] : []))),
+    [displayPlaces],
   );
 
   const onPlace = useCallback((coords: { lat: number; lng: number }) => {
@@ -158,6 +166,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
       onSuccess: (created) => {
         setCityOpen(false);
         setCafeCoords(null);
+        setSupplementOpen(false);
         setSelectedId(created.id);
       },
       onError: () => toast.error(t("errGeneric")),
@@ -173,6 +182,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
           firstLetter={firstLetter}
           secondLetter={secondLetter}
           placing={placing}
+          selectedId={selectedId}
           onSelect={setSelectedId}
           onPlace={onPlace}
         />
@@ -211,6 +221,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
             otherCafes={stats.otherCafes}
             cities={stats.cities}
             countries={stats.countries}
+            onSupplement={() => { setSelectedId(null); setSupplementOpen(true); }}
           />
         </div>
         {placing && (
@@ -243,7 +254,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
           <PlaceCard
             key={selected.id}
             place={selected}
-            visits={data.visits}
+            visits={displayVisits}
             members={members}
             userId={userId}
             onSetVisit={(patch) =>
@@ -267,6 +278,9 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
         onClose={() => setCafeCoords(null)}
         onAdd={add}
         pending={addPlace.isPending}
+        supplementOpen={supplementOpen}
+        onSupplementClose={() => setSupplementOpen(false)}
+        error={addPlace.isError}
       />
     </main>
   );

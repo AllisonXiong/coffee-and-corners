@@ -14,6 +14,42 @@ export type Database = {
   }
   public: {
     Tables: {
+      brand_stores: {
+        Row: {
+          addr: string
+          brand: string
+          confidence: string
+          coord_quality: string
+          id: string
+          lat: number
+          lng: number
+          name: string
+          region: string
+        }
+        Insert: {
+          addr: string
+          brand?: string
+          confidence: string
+          coord_quality: string
+          id: string
+          lat: number
+          lng: number
+          name: string
+          region: string
+        }
+        Update: {
+          addr?: string
+          brand?: string
+          confidence?: string
+          coord_quality?: string
+          id?: string
+          lat?: number
+          lng?: number
+          name?: string
+          region?: string
+        }
+        Relationships: []
+      }
       map_members: {
         Row: {
           created_at: string
@@ -75,6 +111,7 @@ export type Database = {
           address: string | null
           archived: boolean
           brand: string
+          brand_store_id: string | null
           country: string | null
           country_code: string | null
           created_at: string
@@ -91,6 +128,7 @@ export type Database = {
           address?: string | null
           archived?: boolean
           brand?: string
+          brand_store_id?: string | null
           country?: string | null
           country_code?: string | null
           created_at?: string
@@ -107,6 +145,7 @@ export type Database = {
           address?: string | null
           archived?: boolean
           brand?: string
+          brand_store_id?: string | null
           country?: string | null
           country_code?: string | null
           created_at?: string
@@ -120,6 +159,13 @@ export type Database = {
           name?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "places_brand_store_id_fkey"
+            columns: ["brand_store_id"]
+            isOneToOne: false
+            referencedRelation: "brand_stores"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "places_map_id_fkey"
             columns: ["map_id"]
@@ -176,6 +222,10 @@ export type Database = {
     }
     Functions: {
       create_map: { Args: { _letter: string }; Returns: string }
+      ensure_brand_store_place: {
+        Args: { _map_id: string; _store_id: string }
+        Returns: string
+      }
       is_map_member: { Args: { _map_id: string }; Returns: boolean }
       join_map: { Args: { _code: string; _letter: string }; Returns: string }
     }

@@ -39,6 +39,15 @@ const en = {
   removeConfirm: "Remove this place from your map?",
   waitingPartner: "Waiting for your person",
   blueBottle: "Blue Bottle",
+  supplementBlueBottle: "Add a Blue Bottle store",
+  storeListHint: "List may be incomplete · additions welcome",
+  storeUnverified: "Unverified · may have closed",
+  hideClosedStore: "This store has closed — hide",
+  hideStore: "Hide on our map",
+  hideStoreConfirm: "Hide this store on your shared map only?",
+  storeAddress: "Store address",
+  latitude: "Latitude",
+  longitude: "Longitude",
   otherCafes: "Other cafés",
   cities: "Cities",
   countries: "countries",
@@ -111,6 +120,15 @@ const zh: Record<Key, string> = {
   removeConfirm: "要把这个地点从地图上移除吗？",
   waitingPartner: "等 TA 加入",
   blueBottle: "Blue Bottle",
+  supplementBlueBottle: "补充 Blue Bottle 门店",
+  storeListHint: "名单未必完整，可补充",
+  storeUnverified: "待核实，可能已关店",
+  hideClosedStore: "这家已关店，隐藏",
+  hideStore: "在我们的地图隐藏",
+  hideStoreConfirm: "只在你们这张地图隐藏这家门店？",
+  storeAddress: "门店地址",
+  latitude: "纬度",
+  longitude: "经度",
   otherCafes: "其他咖啡店",
   cities: "城市",
   countries: "个国家",
@@ -199,7 +217,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       setLanguageError(false);
       setLanguageSaving(false);
       if (!user) return;
-      const preference: unknown = user.user_metadata["language"];
+      const preference: unknown = user.user_metadata?.["language"];
       if (preference === "en" || preference === "zh") {
         langRef.current = preference;
         setLangState(preference);

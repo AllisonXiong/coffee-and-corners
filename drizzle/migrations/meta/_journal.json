@@ -8,6 +8,13 @@
       "when": 1796046782130,
       "tag": "0000_couple_map_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796050903657,
+      "tag": "0001_shared_blue_bottle_catalog",
+      "breakpoints": true
     }
   ]
 }

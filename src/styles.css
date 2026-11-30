@@ -94,6 +94,7 @@
   --map-country-label: #8A7A66;
   --map-city-label: #6B5B4A;
   --map-label-halo: #FFF9F0;
+  --shadow-selected-marker: 0 5px 4px oklch(0.378 0.07 68.3 / 0.4);
   --card: oklch(0.995 0.008 80);
   --card-foreground: oklch(0.328 0.049 40.9);
   --popover: oklch(0.995 0.008 80);
@@ -235,4 +236,14 @@
 .city-pin:hover {
   box-shadow: 0 0 0 3px oklch(0.984 0.014 78.3 / 0.65);
 }
+
+.cafe-selection { width: 64px; height: 84px; border: 0; background: transparent; cursor: pointer; z-index: 3; }
+.cafe-selection-art { width: 64px; height: 84px; transform: translateY(-6px) scale(1.1); filter: drop-shadow(var(--shadow-selected-marker)); }
+.cafe-bounce { animation: cafe-check-in 450ms ease-out; }
+@keyframes cafe-check-in {
+  0%, 100% { transform: translateY(-6px) scale(1.1); }
+  40% { transform: translateY(-14px) scale(1.25); }
+  70% { transform: translateY(-3px) scale(1.06); }
+}
+@media (prefers-reduced-motion: reduce) { .cafe-bounce { animation: none; } }
 
