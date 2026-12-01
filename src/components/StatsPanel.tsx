@@ -9,6 +9,7 @@ import { rpcErrorKey } from "@/components/Onboarding";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
+import { SHOW_COFFEE_LIST_NOTE } from "@/lib/brand";
 import type { MapRow, Member } from "@/lib/map-data";
 import type { Status } from "@/lib/status";
 
@@ -123,7 +124,7 @@ export function StatsPanel({
               <span className="text-muted-foreground"> / {total(blueBottle)}</span>
               <Button variant="plain" size="plain" className="ml-1 inline-flex align-middle" aria-label={t("supplementBlueBottle")} title={t("supplementBlueBottle")} onClick={onSupplement}><Plus className="h-4 w-4" /></Button>
             </p>
-            <p className="text-[10px] text-muted-foreground">{t("storeListHint")}</p>
+            {SHOW_COFFEE_LIST_NOTE && <p className="text-[10px] text-muted-foreground">{t("storeListHint")}</p>}
             <p className="whitespace-nowrap" data-testid="cafe-check-ins">
               {t("cafeCheckIns")}: <StatusCounts counts={cafeVisits} first={firstLetter} second={secondLetter} />
             </p>

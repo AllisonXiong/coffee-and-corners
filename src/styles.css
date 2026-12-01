@@ -186,6 +186,36 @@
 }
 
 /* Dotted notebook paper used behind full-page screens. */
+/* The fixed title slot preserves tab positions; only the floating artwork changes size. */
+.map-brand-header::before {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--header-hover-padding));
+}
+.map-brand-header-name {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  transition: font-size var(--header-transition) ease, line-height var(--header-transition) ease, opacity var(--header-transition) ease;
+}
+.map-brand-header-tagline {
+  height: 0;
+  overflow: hidden;
+  opacity: 0;
+  line-height: 1rem;
+  transition: height var(--header-transition) ease, opacity var(--header-transition) ease;
+}
+.map-brand-header[data-expanded="true"] .map-brand-header-name {
+  font-size: 1.5rem;
+  line-height: 2rem;
+}
+.map-brand-header[data-expanded="true"] .map-brand-header-tagline {
+  height: 1rem;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-brand-header-name, .map-brand-header-tagline { transition: none; }
+}
+
 @utility paper-dots {
   background-image: radial-gradient(oklch(0.378 0.07 68.3 / 0.1) 1px, transparent 1px);
   background-size: 18px 18px;

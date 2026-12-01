@@ -11,6 +11,7 @@ import { Onboarding } from "@/components/Onboarding";
 import { PlaceCard, todayLocal } from "@/components/PlaceCard";
 import { RegionPanel } from "@/components/RegionPanel";
 import { StatsPanel } from "@/components/StatsPanel";
+import { MapBrandHeader } from "@/components/MapBrandHeader";
 import type { MapFocus, MapPlace } from "@/components/WorldMap";
 import { useI18n } from "@/lib/i18n";
 import { APP_DESCRIPTION, APP_NAME, APP_TAGLINE } from "@/lib/brand";
@@ -514,13 +515,10 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
       </Suspense>
 
       <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-2 p-3 sm:p-4">
-        <div className="max-w-full text-center">
-          <h1 className="font-display text-2xl font-semibold">{t("appName")}</h1>
-          <p className="text-xs text-muted-foreground">{t("tagline")}</p>
-        </div>
+        <MapBrandHeader />
         <div
           role="tablist"
-          className="pointer-events-auto grid grid-cols-2 gap-1 rounded-full border-2 border-dashed border-border bg-card/95 p-1 font-display text-base font-medium shadow-soft"
+          className="pointer-events-auto relative z-10 grid grid-cols-2 gap-1 rounded-full border-2 border-dashed border-border bg-card/95 p-1 font-display text-base font-medium shadow-soft"
         >
           {(["coffee", "travel"] as const).map((l) => (
             <Button variant="plain" size="plain"

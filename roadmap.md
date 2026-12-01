@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Auto-collapse the floating map title with pointer, keyboard and touch expansion; preserve map and tab positions
+- [x] Hide the coffee list completeness note behind a reversible constant, retaining bilingual copy
+
 - [x] Centralize the bilingual app name, tagline and descriptions; update login, shared-map and invitation headings without changing features
 
 - [x] Fix travel marker geographic alignment and selected names, including legacy city names

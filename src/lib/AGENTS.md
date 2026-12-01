@@ -4,3 +4,4 @@
 - Café search bias is decided only by `biasCafeSearch` in `places-contract.ts` (abroad or zoomed in → map centre, otherwise none): no default country, so foreign stores are findable.
 - `brand_stores` carries each store's `country`/`country_code`; catalog coordinates for non-US stores come from Google Places matches on name + address, and unmatched stores are left out rather than guessed.
 - Brand strings live in `brand.ts` and feed i18n and route heads; pass plain text to React/TanStack so HTML escaping does not double-encode ampersands.
+- Map title interaction timers and the coffee-note visibility flag live in `brand.ts`; `MapBrandHeader` owns its state in a fixed overlay slot so title changes never resize or rerender the map.
