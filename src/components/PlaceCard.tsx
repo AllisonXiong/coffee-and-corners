@@ -43,7 +43,7 @@ export function PlaceCard({
   checkInPending?: boolean;
 }) {
   const { t, lang } = useI18n();
-  // A draft is a place picked but not saved yet: nothing is written until "I've been".
+  // A draft is a place picked but not saved yet: nothing is written until "Add".
   const isDraft = place.id.startsWith("draft:");
   const visitOf = (member: Member | undefined) =>
     member ? visits.find((v) => v.place_id === place.id && v.user_id === member.user_id) : undefined;
@@ -52,7 +52,11 @@ export function PlaceCard({
   const status = placeStatus(visitOf(first)?.visited ?? false, visitOf(second)?.visited ?? false);
   const mine = visits.find((v) => v.place_id === place.id && v.user_id === userId);
   const iVisited = mine?.visited ?? false;
+  // City and draft cards hand the write to the page, which also creates the place and closes the card.
+  const checkIn = place.kind === "city" || isDraft ? onCheckIn : undefined;
 
+  // "Visited" on a place I have not checked in yet is only a selection until "Add".
+  const [picked, setPicked] = useState(false);
   const [note, setNote] = useState(mine?.note ?? "");
   const [date, setDate] = useState(mine?.visited_on ?? (iVisited ? "" : todayLocal()));
   useEffect(() => {
@@ -61,16 +65,48 @@ export function PlaceCard({
   useEffect(() => {
     setNote(mine?.note ?? "");
   }, [place.id, mine?.note]);
+  useEffect(() => {
+    if (iVisited) setPicked(false);
+  }, [iVisited]);
+
+  // Edits to a saved check-in wait for "Save".
+  const dirty = iVisited && (date !== (mine?.visited_on ?? "") || note !== (mine?.note ?? ""));
+  const adding = !iVisited && (isDraft || picked);
+
+  const toggleVisited = () => {
+    if (!iVisited) {
+      setPicked((value) => !value);
+      return;
+    }
+    if (!window.confirm(t("undoVisitConfirm"))) return;
+    if (checkIn) checkIn({ visited: false });
+    else onSetVisit({ visited: false });
+  };
+  const add = () => {
+    const patch: VisitPatch = { visited: true, visited_on: date || todayLocal(), note: note || null };
+    if (checkIn) {
+      checkIn(patch);
+      return;
+    }
+    onSetVisit(patch);
+    onClose();
+  };
+  const save = () => onSetVisit({ visited: true, visited_on: date || null, note: note || null });
+  const discard = () => {
+    setDate(mine?.visited_on ?? "");
+    setNote(mine?.note ?? "");
+  };
 
   const mapsQuery = place.address ? `${place.name} ${place.address}` : `${place.lat},${place.lng}`;
   const subtitle = place.kind === "city" ? place.country : place.address;
 
   return (
+    // The outer box is never clipped, so the tape shows whole; scrolling and rounded corners live on the inner card.
+    <div className="place-card-enter pointer-events-auto relative mx-auto w-full max-w-lg sm:mb-4">
     <section
       aria-label={place.name}
-      className="place-card-enter pointer-events-auto relative mx-auto max-h-[calc(100dvh-10rem)] w-full max-w-lg overflow-y-auto rounded-t-3xl border-2 border-b-0 border-dashed border-border bg-card p-5 pb-6 shadow-soft sm:mb-4 sm:rounded-3xl sm:border-b-2"
+      className="max-h-[calc(100dvh-10rem)] w-full overflow-y-auto rounded-t-3xl border-2 border-b-0 border-dashed border-border bg-card p-5 pb-6 shadow-soft sm:rounded-3xl sm:border-b-2"
     >
-      <span className="washi" aria-hidden />
       <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3">
         {place.kind === "cafe" ? (
           <span className="relative mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-secondary">
@@ -102,7 +138,7 @@ export function PlaceCard({
         <Button variant="plain" size="plain"
           type="button"
           onClick={onClose}
-          aria-label={t("cancel")}
+          aria-label={t("close")}
           className="shrink-0 rounded-full p-2 text-muted-foreground hover:bg-secondary"
         >
           <X className="h-5 w-5" />
@@ -115,8 +151,8 @@ export function PlaceCard({
         {([1, 2] as const).map((slot) => {
           const member = members.find((m) => m.slot === slot);
           const visit = visitOf(member);
-          const visited = visit?.visited ?? false;
           const isMe = member?.user_id === userId;
+          const visited = isMe ? iVisited || picked : (visit?.visited ?? false);
           const base =
             "flex min-h-16 flex-col items-center justify-center rounded-2xl border-2 px-3 py-2 text-center transition-all";
           const look = visited
@@ -131,11 +167,9 @@ export function PlaceCard({
                 {!member
                   ? t("waitingPartner")
                   : isMe
-                    ? checkInPending
-                      ? t("saving")
-                      : place.kind === "city" && visited
-                        ? t("visitedCancel")
-                        : t("iveBeen")
+                    ? place.kind === "city" && iVisited
+                      ? t("visitedCancel")
+                      : t("iveBeen")
                     : visited
                       ? t("theyveBeen")
                       : t("notYet")}
@@ -148,19 +182,7 @@ export function PlaceCard({
               type="button"
               aria-pressed={visited}
               disabled={checkInPending}
-              onClick={() => {
-                if ((place.kind === "city" || isDraft) && onCheckIn) {
-                  onCheckIn(visited ? { visited: false } : {
-                    visited: true, visited_on: date || todayLocal(), note: note || null,
-                  });
-                  return;
-                }
-                onSetVisit(
-                  visited || mine?.visited_on
-                    ? { visited: !visited }
-                    : { visited: true, visited_on: todayLocal() },
-                );
-              }}
+              onClick={toggleVisited}
               className={`${base} ${look} cursor-pointer hover:scale-[1.02] active:scale-95 disabled:opacity-60`}
             >
               {body}
@@ -173,7 +195,7 @@ export function PlaceCard({
         })}
       </div>
 
-      {(iVisited || place.kind === "city" || isDraft) && (
+      {(iVisited || picked || place.kind === "city" || isDraft) && (
         <div className="mt-4 grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)]">
           <label className="block text-xs font-semibold text-muted-foreground">
             {t("date")}
@@ -181,10 +203,7 @@ export function PlaceCard({
               type="date"
               value={date}
               disabled={checkInPending}
-              onChange={(e) => {
-                setDate(e.target.value);
-                if (iVisited) onSetVisit({ visited: true, visited_on: e.target.value || null });
-              }}
+              onChange={(e) => setDate(e.target.value)}
               className="mt-1 block h-10 w-full rounded-xl border border-input bg-background px-3 text-sm text-foreground"
             />
           </label>
@@ -196,9 +215,6 @@ export function PlaceCard({
               rows={2}
               disabled={checkInPending}
               onChange={(e) => setNote(e.target.value)}
-              onBlur={() => {
-                if (iVisited && note !== (mine?.note ?? "")) onSetVisit({ visited: true, note: note || null });
-              }}
               placeholder={t("notePlaceholder")}
               className="mt-1 block w-full resize-none rounded-xl border border-input bg-background px-3 py-2 text-sm text-foreground"
             />
@@ -220,10 +236,15 @@ export function PlaceCard({
           );
         })}
 
-      {isDraft && (
-        <Button type="button" variant="outline" disabled={checkInPending} onClick={onClose} className="mt-4 w-full rounded-full">
-          {t("cancel")}
-        </Button>
+      {(adding || dirty) && (
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <Button type="button" variant="outline" disabled={checkInPending} onClick={adding ? onClose : discard} className="rounded-full">
+            {t("cancel")}
+          </Button>
+          <Button type="button" disabled={checkInPending || (adding && !picked)} onClick={adding ? add : save} className="rounded-full">
+            {checkInPending ? t("saving") : t(adding ? "add" : "save")}
+          </Button>
+        </div>
       )}
 
       {onRemove && !isDraft && (
@@ -238,5 +259,7 @@ export function PlaceCard({
         </Button>
       )}
     </section>
+    <span className="washi" aria-hidden />
+    </div>
   );
 }

@@ -53,10 +53,10 @@ use the editor.
 - Preserve MapLibre's marker classes and animate only inner artwork so DOM city markers remain geographically aligned.
 - `regionAt` tries the city's own `country_code` first, then all regions: simplified borders must not move a border city abroad.
 - Travel taps are exclusive: a base-map city label hit (8 px) adds that label's city; other land selects the region.
-- City cards keep unsaved date/note drafts until check-in and save existing-visit edits without closing the card, so metadata entry remains possible.
 - City selection adds one same-URL history entry so browser Back cancels selection instead of leaving the map.
 - Google search is authenticated same-origin TanStack POST RPC, not a separately deployed Edge Function; dedicated auth middleware returns safe 401 errors without modifying generated auth modules.
 - Search request counts are atomically consumed by a security-definer database function for the caller; direct counter writes are denied to prevent quota resets across sessions.
 - Google IDs have a per-map unique database index including archived places; re-adding restores the existing row so concurrent requests cannot create duplicate places.
 - Country codes for Google cities use the bundled Natural Earth polygons with Turf point-in-polygon, avoiding unapproved external geocoding APIs.
-- Picking a place only creates an in-memory `draft:` place; the row is inserted on check-in, so cancelling saves nothing.
+- Picking a place only creates an in-memory `draft:` place; `PlaceCard` holds Visited/date/note locally and writes only on Add or Save, so cancelling saves nothing.
+- Undoing the last check-in on a city archives the city, and unvisited cities are not drawn: no grey circle is left behind.

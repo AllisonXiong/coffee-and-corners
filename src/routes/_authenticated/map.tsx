@@ -214,11 +214,13 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
     };
   }, [places]);
 
+  // A city nobody has checked in to leaves no circle on the map.
+  const shownPlaces = useMemo(() => places.filter((p) => p.kind !== "city" || p.status !== "none"), [places]);
   // A café picked but not saved yet shows as a temporary preview marker.
   const mapPlaces = useMemo<MapPlace[]>(() => draft && draft.kind !== "city" && draft.id === selectedId
-    ? [...places, { id: draft.id, kind: "cafe", name: draft.name, lat: draft.lat, lng: draft.lng, countryCode: draft.country_code,
+    ? [...shownPlaces, { id: draft.id, kind: "cafe", name: draft.name, lat: draft.lat, lng: draft.lng, countryCode: draft.country_code,
       brand: draft.brand === "blue_bottle" ? "blue_bottle" : "other", status: "none" }]
-    : places, [places, draft, selectedId]);
+    : shownPlaces, [shownPlaces, draft, selectedId]);
 
   const selected = draft?.id === selectedId ? draft : displayPlaces.find((p) => p.id === selectedId);
   const selectedForDisplay = useMemo(() => selected ? {
@@ -352,12 +354,28 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
     });
   }
 
+  // A place typed in by hand opens the same draft card as a search result: nothing is saved until "Add".
   async function saveManualPlace(place: NewPlace) {
-    if (demoBlocked()) return;
-    const created = await addPlace.mutateAsync(place);
-    setCityOpen(false); setCafeSearchOpen(false); setSelectedRegion(null);
-    setDraft(null); setSelectedId(created.id);
-    setFocus({ lat: created.lat, lng: created.lng, key: Date.now() });
+    setCityOpen(false); setCafeSearchOpen(false);
+    if (place.kind === "city") chooseCity(place as CityCandidate);
+    else openCafeDraft(place);
+  }
+
+  function openCafeDraft(place: Omit<NewPlace, "kind">) {
+    reverseAbortRef.current?.abort();
+    setSelectedRegion(null);
+    const id = `draft:${Date.now()}`;
+    setDraft({
+      id, map_id: map.id, kind: "cafe", name: place.name, address: place.address ?? null,
+      lat: place.lat, lng: place.lng, country: null, country_code: null,
+      name_zh: null, name_en: null, country_zh: null, country_en: null,
+      brand: place.brand ?? "other", external_id: place.external_id ?? null,
+      google_place_id: place.google_place_id ?? null, maps_url: place.maps_url ?? null, brand_store_id: null,
+      archived: false, created_by: userId, created_at: "", names_complete: false,
+      confidence: place.confidence ?? null, coord_quality: null,
+    });
+    setSelectedId(id);
+    setFocus({ lat: place.lat, lng: place.lng, key: Date.now() });
   }
 
   // Search results open a draft card with a preview marker; nothing is saved until "I've been".
@@ -375,18 +393,9 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
       toast.info(t("alreadyOnMap"));
       return;
     }
-    const id = `draft:${Date.now()}`;
-    setDraft({
-      id, map_id: map.id, kind: "cafe", name: result.name, address: result.address,
-      lat: result.lat, lng: result.lng, country: null, country_code: null,
-      name_zh: null, name_en: null, country_zh: null, country_en: null,
+    openCafeDraft({ name: result.name, address: result.address, lat: result.lat, lng: result.lng,
       brand: blueBottle ? "blue_bottle" : "other", external_id: result.place_id,
-      google_place_id: result.place_id, maps_url: result.maps_url, brand_store_id: null,
-      archived: false, created_by: userId, created_at: "", names_complete: false,
-      confidence: blueBottle ? "user_added" : null, coord_quality: null,
-    });
-    setSelectedId(id);
-    setFocus({ lat: result.lat, lng: result.lng, key: Date.now() });
+      google_place_id: result.place_id, maps_url: result.maps_url, confidence: blueBottle ? "user_added" : null });
   }
 
   async function addGoogleCity(result: GooglePlace) {
@@ -459,6 +468,10 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
       await setVisit.mutateAsync({ placeId, patch: visited
         ? { visited: false }
         : { visited_on: mine?.visited_on ?? todayLocal(), ...patch } });
+      // Undoing the last check-in on a city takes the city off the map, so no grey circle stays behind.
+      if (visited && !displayVisits.some((v) => v.place_id === selected.id && v.user_id !== userId && v.visited)) {
+        await archivePlace.mutateAsync(placeId);
+      }
       setFocus({ lat: selected.lat, lng: selected.lng, key: Date.now() });
       setSelectedId(null);
       setDraft(null);
@@ -557,7 +570,7 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
         )}
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-end">
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-end">
         {!selected && !selectedRegion && (
           <Button variant="plain" size="plain"
             type="button"

@@ -19,24 +19,47 @@ const visit: Visit = { id: "visit", place_id: "city", map_id: "map", user_id: "m
 afterEach(cleanup);
 
 describe("city visit metadata", () => {
-  it("keeps date and note drafts without creating a visit until check-in", () => {
+  it("saves nothing for a new place until Add", () => {
     const save = vi.fn(); const checkIn = vi.fn();
     render(<PlaceCard place={place} visits={[]} members={members} userId="me" onSetVisit={save} onCheckIn={checkIn} onClose={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("date"), { target: { value: "2026-11-15" } });
     fireEvent.change(screen.getByLabelText("note"), { target: { value: "Our trip" } });
-    fireEvent.blur(screen.getByLabelText("note"));
-    expect(save).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "O iveBeen" }));
+    expect(save).not.toHaveBeenCalled();
+    expect(checkIn).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "add" }));
     expect(checkIn).toHaveBeenCalledWith({ visited: true, visited_on: "2026-11-15", note: "Our trip" });
   });
-  it("updates a saved visit's date and note without closing its card", () => {
+  it("closes without saving when a new place is cancelled", () => {
+    const save = vi.fn(); const checkIn = vi.fn(); const close = vi.fn();
+    render(<PlaceCard place={place} visits={[]} members={members} userId="me" onSetVisit={save} onCheckIn={checkIn} onClose={close} />);
+    fireEvent.click(screen.getByRole("button", { name: "O iveBeen" }));
+    fireEvent.click(screen.getByRole("button", { name: "cancel" }));
+    expect(close).toHaveBeenCalled();
+    expect(save).not.toHaveBeenCalled();
+    expect(checkIn).not.toHaveBeenCalled();
+  });
+  it("saves edits to a check-in only on Save, and Cancel restores them", () => {
     const save = vi.fn(); const close = vi.fn();
     render(<PlaceCard place={place} visits={[visit]} members={members} userId="me" onSetVisit={save} onClose={close} />);
-    fireEvent.change(screen.getByLabelText("date"), { target: { value: "2026-11-21" } });
-    expect(save).toHaveBeenCalledWith({ visited: true, visited_on: "2026-11-21" });
     fireEvent.change(screen.getByLabelText("note"), { target: { value: "Updated memory" } });
-    fireEvent.blur(screen.getByLabelText("note"));
-    expect(save).toHaveBeenCalledWith({ visited: true, note: "Updated memory" });
+    fireEvent.click(screen.getByRole("button", { name: "cancel" }));
+    expect((screen.getByLabelText("note") as HTMLTextAreaElement).value).toBe("Old memory");
+    fireEvent.change(screen.getByLabelText("date"), { target: { value: "2026-11-21" } });
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+    expect(save).toHaveBeenCalledWith({ visited: true, visited_on: "2026-11-21", note: "Old memory" });
     expect(close).not.toHaveBeenCalled();
+  });
+  it("asks before undoing a check-in", () => {
+    const save = vi.fn();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<PlaceCard place={place} visits={[visit]} members={members} userId="me" onSetVisit={save} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "O visitedCancel" }));
+    expect(save).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "O visitedCancel" }));
+    expect(save).toHaveBeenCalledWith({ visited: false });
+    confirm.mockRestore();
   });
 });
