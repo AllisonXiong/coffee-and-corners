@@ -5,7 +5,7 @@
  * 总体大小倍率。所有咖啡页图标（小熊、杯子、小熊抱杯、Blue Bottle 瓶子）一起乘以这个数。
  * 1.0 是默认；改成 1.2 整体大 20%，改成 0.8 整体小 20%。
  */
-export const GLOBAL_SIZE_MULTIPLIER = 1.0;
+export const GLOBAL_SIZE_MULTIPLIER = 0.8;
 
 /**
  * 各图标在 zoom 5 时的基础高度（CSS 像素，含图标自带的白色外描边）。
