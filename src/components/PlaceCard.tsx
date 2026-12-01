@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 
 import { useI18n } from "@/lib/i18n";
 import type { Member, Visit, VisitPatch } from "@/lib/map-data";
-import { cafeIconSvg, svgUrl } from "@/lib/marker-art";
+import { cafeIcon } from "@/lib/marker-art";
+import { CARD_ICON_HEIGHT_PX } from "@/lib/marker-config";
 import { placeStatus } from "@/lib/status";
 import { needsVerification, type DisplayPlace } from "@/lib/brand-stores";
 import { countryName } from "@/lib/city-selection";
@@ -72,9 +73,9 @@ export function PlaceCard({
         {place.kind === "cafe" ? (
           <span className="relative mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-secondary">
             <img
-              src={svgUrl(cafeIconSvg(place.brand === "blue_bottle" ? "blue_bottle" : "other", status))}
+              src={cafeIcon(place.brand === "blue_bottle" ? "blue_bottle" : "other", status).url}
               alt=""
-              className="h-8 w-8"
+              style={{ width: CARD_ICON_HEIGHT_PX, height: CARD_ICON_HEIGHT_PX }}
             />
           </span>
         ) : (

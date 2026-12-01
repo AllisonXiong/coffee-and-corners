@@ -1,5 +1,7 @@
-// SVG art for café markers, shared by the map (drawn to canvas) and the cards.
+// Café marker pictures, shared by the map (drawn to canvas) and the cards. Every size comes from marker-config.ts.
 // Every picture is centred in its viewBox so the marker's anchor is its geometric centre.
+import { BASE_HEIGHT_PX, BOTTLE_OUTLINE_PX, GLOBAL_SIZE_MULTIPLIER, MARKER_SHADOW, MAX_RENDER_PIXEL_RATIO, MIN_STROKE_PX,
+  ZOOM_SCALE_STOPS } from "./marker-config";
 import type { Status } from "./status";
 
 const svg = (viewBox: string, body: string) =>
@@ -10,7 +12,7 @@ const MALLOW_LINE = "#F2A9BA";
 const INK = "#3A2418";
 const CHOCOLATE = "#4A2C21";
 
-/** Marshmallow bear: the first member went. */
+/** Bear: the first member went. */
 export const bearSvg = svg(
   "0 0 48 48",
   `<g stroke="${MALLOW_LINE}" stroke-width="1.6" fill="${MALLOW}"><circle cx="13" cy="13" r="6.5"/><circle cx="35" cy="13" r="6.5"/><rect x="7" y="11" width="34" height="31" rx="13"/></g>` +
@@ -35,7 +37,7 @@ const cup = (fill: string, line: string, latte: string, edge: string) =>
 export const cupSvg = cup(CHOCOLATE, CHOCOLATE, "#D9A273", "#FFFFFF");
 export const cupHollowSvg = cup("#FFFDF8", "#B5ADA3", "#EDE9E3", "#B5ADA3");
 
-/** Marshmallow bear hugging a cup: both went. */
+/** Bear hugging a cup: both went. */
 export const bearCupSvg = svg(
   "0 0 48 48",
   `<g stroke="${MALLOW_LINE}" stroke-width="1.5" fill="${MALLOW}"><circle cx="14" cy="10" r="5.5"/><circle cx="34" cy="10" r="5.5"/><rect x="8" y="7" width="32" height="30" rx="12.5"/></g>` +
@@ -52,108 +54,117 @@ export const bearCupSvg = svg(
 const BOTTLE_PATH =
   "m118.676 9.412c-6.7-.957-8.494-.239-8.494-6.819.12-1.555 1.794-5.024 4.905.12 1.435 1.675 3.23 2.512 4.665 2.99-1.316-.478 8.733 1.795 15.433.48 1.675 1.196 0 3.23-.598 3.828-.12.12-6.58 1.794-12.681 1.316 0-.12-.718-1.795-.599-1.795-.12.12-2.512 0-2.631-.12m46.776 85.538c-.359-2.632-.718-5.145-1.196-7.418-3.23-11.245-7.418-23.089-18.663-28.233-4.785-1.794-13.758-1.435-15.074-12.561v-33.856l-14.356 2.87v2.154l-.239 6.46s0 2.991.12 6.82c.239 17.227 1.196 28.233-17.586 35.291-11.605 4.427-12.323 9.57-13.638 22.97-.12.957-.24 1.914-.24 2.87 0-.358-3.828 37.326 8.853 97.382 0 0 1.914 9.81 2.153 11.126.12.717.838 1.674 2.872 3.11 21.534 5.144 26.2 1.436 37.445 2.871 11.484 1.555 21.653-5.862 21.892-5.981 1.077-.36 4.905-8.016 5.384-17.826 4.666-26.2 3.47-68.07 2.273-88.05";
 const BOTTLE_BLUE = "#00A8D9";
+/** The bottle's own drawing units: its picture is a square of this many units. */
+const BOTTLE_UNITS = 220;
+const BOTTLE_STROKE_UNITS = 9;
 /** Where the liquid surface sits (y in the bottle's own units) for each visit state. */
 const BOTTLE_LIQUID_TOP: Record<Status, number | null> = { none: null, first: 132, second: 132, both: -20 };
 
-/** The bottle outline never changes; visits only raise the liquid inside it. */
+export type MarkerIconKind = keyof typeof BASE_HEIGHT_PX;
+/** Height (and width: every picture is square) in CSS px at zoom 5, a whole number. */
+export const markerHeightPx = (kind: MarkerIconKind) => Math.max(1, Math.round(BASE_HEIGHT_PX[kind] * GLOBAL_SIZE_MULTIPLIER));
+
+/** Zoom multiplier: linear between the stops, held flat outside them. */
+export function markerZoomScale(zoom: number): number {
+  const stops = ZOOM_SCALE_STOPS;
+  const first = stops[0], last = stops[stops.length - 1];
+  if (!first || !last) return 1;
+  if (zoom <= first[0]) return first[1];
+  if (zoom >= last[0]) return last[1];
+  for (let i = 1; i < stops.length; i += 1) {
+    const a = stops[i - 1], b = stops[i];
+    if (a && b && zoom <= b[0]) return a[1] + ((zoom - a[0]) / (b[0] - a[0])) * (b[1] - a[1]);
+  }
+  return last[1];
+}
+/** The same curve for the map's own `icon-size`. */
+export const markerZoomExpression = (): unknown[] => ["interpolate", ["linear"], ["zoom"], ...ZOOM_SCALE_STOPS.flat()];
+const MAX_ZOOM_SCALE = Math.max(...ZOOM_SCALE_STOPS.map(([, scale]) => scale));
+const MIN_ZOOM_SCALE = Math.min(...ZOOM_SCALE_STOPS.map(([, scale]) => scale));
+
+/**
+ * The bottle outline never changes; visits only raise the liquid inside it. The liquid is the bottle's own
+ * shape painted up to the surface (no clipping), so it meets the inner wall exactly; the white outer edge and
+ * the blue line are strokes of that same shape, kept at least MIN_STROKE_PX wide at the smallest size shown.
+ */
 function bottle(status: Status): string {
+  const height = markerHeightPx("bottle");
+  const outline = (BOTTLE_OUTLINE_PX * BOTTLE_UNITS) / Math.max(1, height - 2 * BOTTLE_OUTLINE_PX);
+  const units = BOTTLE_UNITS + 2 * outline;
+  const stroke = Math.max(BOTTLE_STROKE_UNITS, (MIN_STROKE_PX * units) / (height * MIN_ZOOM_SCALE));
   const top = BOTTLE_LIQUID_TOP[status];
-  const liquid =
-    top === null
-      ? ""
-      : `<clipPath id="b"><path d="${BOTTLE_PATH}"/></clipPath><rect clip-path="url(#b)" x="0" y="${top}" width="240" height="${240 - top}" fill="${BOTTLE_BLUE}"/>`;
+  const liquid = top === null ? "" : top < 0
+    ? `<path d="${BOTTLE_PATH}" fill="${BOTTLE_BLUE}"/>`
+    : `<linearGradient id="l" gradientUnits="userSpaceOnUse" x1="0" y1="${top}" x2="0" y2="${top + 1.5}">` +
+      `<stop offset="0" stop-color="${BOTTLE_BLUE}" stop-opacity="0"/><stop offset="1" stop-color="${BOTTLE_BLUE}"/></linearGradient>` +
+      `<path d="${BOTTLE_PATH}" fill="url(#l)"/>`;
   return svg(
-    "15 -6 220 220",
-    `<path d="${BOTTLE_PATH}" fill="#FFFFFF"/>${liquid}<path d="${BOTTLE_PATH}" fill="none" stroke="${BOTTLE_BLUE}" stroke-width="9" stroke-linejoin="round"/>`,
+    `${15 - outline} ${-6 - outline} ${units} ${units}`,
+    `<path d="${BOTTLE_PATH}" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="${stroke + 2 * outline}" stroke-linejoin="round"/>` +
+      `${liquid}<path d="${BOTTLE_PATH}" fill="none" stroke="${BOTTLE_BLUE}" stroke-width="${stroke}" stroke-linejoin="round" stroke-linecap="round"/>`,
   );
 }
 
 export const svgUrl = (art: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(art)}`;
 
 export type Brand = "blue_bottle" | "other";
+export type CafeIcon = { kind: MarkerIconKind; url: string };
 
 /**
- * Which picture a café gets. Blue Bottle keeps its bottle and fills up: empty, half
- * (one member), full (both). Other cafés: marshmallow bear for the first member, cup
- * for the second, the bear hugging the cup for both, a hollow cup when unvisited.
+ * The one picture a café gets, for the map and the cards alike. Blue Bottle keeps its bottle and fills up:
+ * empty, half (one member), full (both). Other cafés: bear for the first member, cup for the second,
+ * the bear hugging the cup for both, a hollow cup when unvisited.
  */
-export function cafeIconSvg(brand: Brand, status: Status): string {
-  if (brand === "blue_bottle") return bottle(status);
-  if (status === "first") return bearSvg;
-  if (status === "second") return cupSvg;
-  if (status === "both") return bearCupSvg;
-  return cupHollowSvg;
-}
-
-/** Marker box in CSS px; the picture sits in its centre with room for outline and shadow. */
-export const CAFE_MARKER_SIZE = 36;
-const ICON = 26;
-const SCALE = 3;
-export const CAFE_PIXEL_RATIO = SCALE;
-const OUTLINE = 1.5;
-
-/** Markers shrink slightly when zoomed out. Applied to the artwork only, never the anchor. */
-export const CAFE_ZOOM_SCALE = { fromZoom: 2, from: 0.85, toZoom: 5, to: 1 } as const;
-const ZOOM_SCALE = CAFE_ZOOM_SCALE;
-export function cafeMarkerScale(zoom: number): number {
-  const t = (zoom - ZOOM_SCALE.fromZoom) / (ZOOM_SCALE.toZoom - ZOOM_SCALE.fromZoom);
-  return ZOOM_SCALE.from + Math.min(1, Math.max(0, t)) * (ZOOM_SCALE.to - ZOOM_SCALE.from);
+export function cafeIcon(brand: Brand, status: Status): CafeIcon {
+  if (brand === "blue_bottle") return { kind: "bottle", url: svgUrl(bottle(status)) };
+  if (status === "first") return { kind: "bear", url: svgUrl(bearSvg) };
+  if (status === "second") return { kind: "cup", url: svgUrl(cupSvg) };
+  if (status === "both") return { kind: "bearCup", url: svgUrl(bearCupSvg) };
+  return { kind: "cup", url: svgUrl(cupHollowSvg) };
 }
 
 const imageCache = new Map<string, Promise<HTMLImageElement>>();
-function loadSvg(art: string): Promise<HTMLImageElement> {
-  let cached = imageCache.get(art);
+function loadImage(url: string): Promise<HTMLImageElement> {
+  let cached = imageCache.get(url);
   if (!cached) {
     cached = new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => resolve(img);
       img.onerror = () => reject(new Error("marker art failed to load"));
-      img.src = svgUrl(art);
+      img.src = url;
     });
-    imageCache.set(art, cached);
+    imageCache.set(url, cached);
   }
   return cached;
 }
 
 export const cafeImageKey = (brand: Brand, status: Status) => `cafe-icon-${brand}-${status}`;
+/** CSS drop-shadow for pictures shown as page elements; the map canvas draws the same shadow itself. */
+export const markerDropShadow = `drop-shadow(0 ${MARKER_SHADOW.offsetYPx}px ${MARKER_SHADOW.blurPx}px ${MARKER_SHADOW.color})`;
 
-function layer(): [HTMLCanvasElement, CanvasRenderingContext2D] {
+export type CafeMarkerImage = { image: ImageData; pixelRatio: number; size: number };
+/**
+ * Draws the café marker for the map: the picture, untouched, centred in a box with room for its soft shadow.
+ * It is drawn once at the largest size the zoom curve reaches, in whole device pixels, so the map only ever
+ * scales it down. `size` is the picture's height in CSS px at zoom 5.
+ */
+export async function drawCafeMarker(brand: Brand, status: Status): Promise<CafeMarkerImage> {
+  const icon = cafeIcon(brand, status);
+  const img = await loadImage(icon.url);
+  const size = markerHeightPx(icon.kind);
+  const density = Math.min(MAX_RENDER_PIXEL_RATIO, Math.max(1, window.devicePixelRatio || 1)) * MAX_ZOOM_SCALE;
+  const art = Math.round(size * density);
+  const margin = Math.ceil((MARKER_SHADOW.blurPx * 2 + MARKER_SHADOW.offsetYPx) * density);
+  const px = art + 2 * margin;
   const canvas = document.createElement("canvas");
-  canvas.width = CAFE_MARKER_SIZE * SCALE;
-  canvas.height = CAFE_MARKER_SIZE * SCALE;
+  canvas.width = px;
+  canvas.height = px;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas unavailable");
-  return [canvas, ctx];
-}
-
-/** Draws the café marker: just the picture, with a thin white outline and a soft shadow. */
-export async function drawCafeMarker(brand: Brand, status: Status): Promise<ImageData> {
-  const icon = await loadSvg(cafeIconSvg(brand, status));
-  const px = CAFE_MARKER_SIZE * SCALE;
-  const inset = ((CAFE_MARKER_SIZE - ICON) / 2) * SCALE;
-
-  const [art, artCtx] = layer();
-  artCtx.drawImage(icon, inset, inset, ICON * SCALE, ICON * SCALE);
-
-  const [white, whiteCtx] = layer();
-  whiteCtx.drawImage(art, 0, 0);
-  whiteCtx.globalCompositeOperation = "source-in";
-  whiteCtx.fillStyle = "#FFFFFF";
-  whiteCtx.fillRect(0, 0, px, px);
-
-  const [outline, outlineCtx] = layer();
-  for (let i = 0; i < 16; i += 1) {
-    const angle = (i / 16) * Math.PI * 2;
-    outlineCtx.drawImage(white, Math.cos(angle) * OUTLINE * SCALE, Math.sin(angle) * OUTLINE * SCALE);
-  }
-
-  const [, ctx] = layer();
-  ctx.save();
-  ctx.shadowColor = "rgba(74, 44, 33, 0.38)";
-  ctx.shadowBlur = 2.5 * SCALE;
-  ctx.shadowOffsetY = 1 * SCALE;
-  ctx.drawImage(outline, 0, 0);
-  ctx.restore();
-  ctx.drawImage(art, 0, 0);
-  return ctx.getImageData(0, 0, px, px);
+  ctx.imageSmoothingQuality = "high";
+  ctx.shadowColor = MARKER_SHADOW.color;
+  ctx.shadowBlur = MARKER_SHADOW.blurPx * density;
+  ctx.shadowOffsetY = MARKER_SHADOW.offsetYPx * density;
+  ctx.drawImage(img, margin, margin, art, art);
+  return { image: ctx.getImageData(0, 0, px, px), pixelRatio: art / size, size };
 }

@@ -6,7 +6,8 @@ import { House, Minus, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { CAFE_ZOOM_SCALE, CAFE_MARKER_SIZE, CAFE_PIXEL_RATIO, cafeImageKey, cafeMarkerScale, drawCafeMarker, type Brand } from "@/lib/marker-art";
+import { cafeIcon, cafeImageKey, drawCafeMarker, markerDropShadow, markerHeightPx, markerZoomExpression, markerZoomScale, type Brand } from "@/lib/marker-art";
+import { CLUSTER_CIRCLE, CLUSTER_GROUP_RADIUS_PX, HIT_AREA_PADDING_PX, SELECTED_SCALE } from "@/lib/marker-config";
 import { STATUS_COLORS, statusLabel, type Status } from "@/lib/status";
 import { useI18n } from "@/lib/i18n";
 import { checkInExclusion, cityFilter, labelExpression, sparseCityNames, type LabelFeature } from "@/lib/map-labels";
@@ -226,7 +227,7 @@ export default function WorldMap(props: Props) {
             type: "geojson",
             data: { type: "FeatureCollection", features: [] },
             cluster: true,
-            clusterRadius: 40, // roughly one bubble wide: group only what would overlap
+            clusterRadius: CLUSTER_GROUP_RADIUS_PX,
             clusterMaxZoom: 12,
             clusterProperties: { visited: ["+", ["case", ["get", "visited"], 1, 0]] },
           });
@@ -239,7 +240,7 @@ export default function WorldMap(props: Props) {
               "circle-color": "#FFF4E6",
               "circle-stroke-color": "#4A2C21",
               "circle-stroke-width": 2.5,
-              "circle-radius": ["step", ["get", "point_count"], 18, 10, 20, 50, 23],
+              "circle-radius": ["step", ["get", "point_count"], CLUSTER_CIRCLE.small, CLUSTER_CIRCLE.mediumFrom, CLUSTER_CIRCLE.medium, CLUSTER_CIRCLE.largeFrom, CLUSTER_CIRCLE.large],
             },
           });
           m.addLayer({
@@ -262,7 +263,7 @@ export default function WorldMap(props: Props) {
             filter: ["!", ["has", "point_count"]],
             // Anchored at the picture's centre; only icon-size changes with zoom.
             layout: { "icon-image": ["get", "icon"], "icon-anchor": "center", 
-              "icon-size": ["interpolate", ["linear"], ["zoom"], CAFE_ZOOM_SCALE.fromZoom, CAFE_ZOOM_SCALE.from, CAFE_ZOOM_SCALE.toZoom, CAFE_ZOOM_SCALE.to], "icon-allow-overlap": true },
+              "icon-size": markerZoomExpression() as maplibregl.ExpressionSpecification, "icon-allow-overlap": true },
           });
           m.addSource(LABEL_COLLISIONS, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
           // DOM pins stay visible above the canvas. This topmost symbol layer
@@ -374,7 +375,24 @@ export default function WorldMap(props: Props) {
           }
 
           const hits = m.getLayer("cafe-points") ? m.queryRenderedFeatures(e.point, { layers: cafeLayers }) : [];
-          const hit = hits[0];
+          // The tap area is the picture at its current size plus a ring of HIT_AREA_PADDING_PX.
+          const nearMarker = () => {
+            const scale = markerZoomScale(m.getZoom());
+            const reach = Math.max(...(["bear", "cup", "bearCup", "bottle"] as const).map(markerHeightPx)) * scale / 2 + HIT_AREA_PADDING_PX;
+            let best: maplibregl.MapGeoJSONFeature | undefined;
+            let bestDistance = Infinity;
+            for (const feature of m.queryRenderedFeatures([[e.point.x - reach, e.point.y - reach], [e.point.x + reach, e.point.y + reach]], { layers: ["cafe-points"] })) {
+              const at = pointCoordinates(feature);
+              const size = Number(feature.properties["size"]);
+              if (!at || !Number.isFinite(size)) continue;
+              const centre = m.project(at);
+              const dx = Math.abs(centre.x - e.point.x), dy = Math.abs(centre.y - e.point.y);
+              const half = (size * scale) / 2 + HIT_AREA_PADDING_PX;
+              if (dx <= half && dy <= half && Math.hypot(dx, dy) < bestDistance) { best = feature; bestDistance = Math.hypot(dx, dy); }
+            }
+            return best;
+          };
+          const hit = hits[0] ?? (m.getLayer("cafe-points") ? nearMarker() : undefined);
           if (hit) {
             const clusterId: unknown = hit.properties["cluster_id"];
             if (typeof clusterId === "number") {
@@ -471,21 +489,21 @@ export default function WorldMap(props: Props) {
     if (!ready || !map) return;
     let cancelled = false;
     const cafes = places.filter((p) => p.kind === "cafe");
-    const keyed = cafes.map((p) => ({ place: p, key: cafeImageKey(p.brand, p.status) }));
+    const keyed = cafes.map((p) => ({ place: p, key: cafeImageKey(p.brand, p.status), size: markerHeightPx(cafeIcon(p.brand, p.status).kind) }));
     const missing = new Map(keyed.filter((k) => !map.hasImage(k.key)).map((k) => [k.key, k]));
     void Promise.all(
       [...missing.values()].map(async ({ place, key }) => {
-        const image = await drawCafeMarker(place.brand, place.status);
-        if (!cancelled && !map.hasImage(key)) map.addImage(key, image, { pixelRatio: CAFE_PIXEL_RATIO });
+        const drawn = await drawCafeMarker(place.brand, place.status);
+        if (!cancelled && !map.hasImage(key)) map.addImage(key, drawn.image, { pixelRatio: drawn.pixelRatio });
       }),
     ).then(() => {
       if (cancelled) return;
       map.getSource<GeoJSONSource>("cafes")?.setData({
         type: "FeatureCollection",
-        features: keyed.map(({ place, key }) => ({
+        features: keyed.map(({ place, key, size }) => ({
           type: "Feature",
           geometry: { type: "Point", coordinates: [place.lng, place.lat] },
-          properties: { id: place.id, icon: key, visited: place.status !== "none" },
+          properties: { id: place.id, icon: key, size, visited: place.status !== "none" },
         })),
       });
     });
@@ -497,7 +515,6 @@ export default function WorldMap(props: Props) {
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
-    let cancelled = false;
     selectedMarkerRef.current?.remove();
     selectedMarkerRef.current = null;
     const cafe = layer === "coffee" ? places.find((p) => p.id === selectedId && p.kind === "cafe") : undefined;
@@ -511,32 +528,33 @@ export default function WorldMap(props: Props) {
     const previous = lastSelectedStatusRef.current;
     const bounce = previous?.id === cafe.id && previous.status !== cafe.status;
     lastSelectedStatusRef.current = { id: cafe.id, status: cafe.status };
-    let stopZoom = () => {};
-    void drawCafeMarker(cafe.brand, cafe.status).then((image) => {
-      if (cancelled) return;
-      const el = document.createElement("button");
-      el.type = "button";
-      el.className = "cafe-selection";
-      el.setAttribute("aria-label", cafe.name);
-      el.setAttribute("aria-pressed", "true");
-      el.dataset["status"] = cafe.status;
-      const artwork = document.createElement("canvas");
-      artwork.width = image.width;
-      artwork.height = image.height;
-      artwork.className = `cafe-selection-art${bounce ? " cafe-bounce" : ""}`;
-      artwork.style.width = `${CAFE_MARKER_SIZE}px`;
-      artwork.style.height = `${CAFE_MARKER_SIZE}px`;
-      artwork.getContext("2d")?.putImageData(image, 0, 0);
-      el.append(artwork);
-      // The zoom scale reaches the artwork through a CSS variable, not a root transform.
-      const applyZoom = () => el.style.setProperty("--cafe-scale", cafeMarkerScale(map.getZoom()).toFixed(3));
-      applyZoom();
-      map.on("zoom", applyZoom);
-      stopZoom = () => map.off("zoom", applyZoom);
-      selectedMarkerRef.current = new maplibregl.Marker({ element: el, anchor: "center" })
-        .setLngLat([cafe.lng, cafe.lat]).addTo(map);
-    }).catch((error: unknown) => console.error(error));
-    return () => { cancelled = true; stopZoom(); selectedMarkerRef.current?.remove(); selectedMarkerRef.current = null; };
+    const icon = cafeIcon(cafe.brand, cafe.status);
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "cafe-selection";
+    el.setAttribute("aria-label", cafe.name);
+    el.setAttribute("aria-pressed", "true");
+    el.dataset["status"] = cafe.status;
+    const artwork = document.createElement("img");
+    artwork.src = icon.url;
+    artwork.alt = "";
+    artwork.draggable = false;
+    artwork.className = `cafe-selection-art${bounce ? " cafe-bounce" : ""}`;
+    artwork.style.filter = `${markerDropShadow} var(--glow-selected-marker)`;
+    el.append(artwork);
+    // Size follows the zoom through the picture's own width and height, in whole pixels; the button around it
+    // is the tap area, one ring larger. Nothing here transforms the root, which MapLibre positions.
+    const applyZoom = () => {
+      const side = Math.round(markerHeightPx(icon.kind) * markerZoomScale(map.getZoom()) * SELECTED_SCALE);
+      artwork.style.width = artwork.style.height = `${side}px`;
+      el.style.width = el.style.height = `${side + 2 * HIT_AREA_PADDING_PX}px`;
+    };
+    applyZoom();
+    map.on("zoom", applyZoom);
+    const stopZoom = () => map.off("zoom", applyZoom);
+    selectedMarkerRef.current = new maplibregl.Marker({ element: el, anchor: "center" })
+      .setLngLat([cafe.lng, cafe.lat]).addTo(map);
+    return () => { stopZoom(); selectedMarkerRef.current?.remove(); selectedMarkerRef.current = null; };
   }, [ready, layer, places, selectedId]);
 
   // City pins and selected-city artwork.

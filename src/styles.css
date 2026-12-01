@@ -239,13 +239,14 @@
 }
 
 /* The root carries no transform of ours: MapLibre positions it, the artwork inside does the rest. */
-.cafe-selection { width: 36px; height: 36px; padding: 0; border: 0; background: transparent; cursor: pointer; z-index: 3; }
-.cafe-selection-art { display: block; transform: scale(calc(var(--cafe-scale, 1) * 1.15)); filter: var(--glow-selected-marker); }
+.cafe-selection { display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: transparent; cursor: pointer; z-index: 3; }
+/* Width, height and shadow come from src/lib/marker-config.ts through the map code. */
+.cafe-selection-art { display: block; }
 .cafe-bounce { animation: cafe-check-in 450ms ease-out; }
 @keyframes cafe-check-in {
-  0%, 100% { transform: scale(calc(var(--cafe-scale, 1) * 1.15)); }
-  40% { transform: scale(calc(var(--cafe-scale, 1) * 1.32)); }
-  70% { transform: scale(calc(var(--cafe-scale, 1) * 1.08)); }
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.15); }
+  70% { transform: scale(0.94); }
 }
 .city-pin {
   padding: 0;

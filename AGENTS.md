@@ -59,5 +59,5 @@ use the editor.
 - Search request counts are atomically consumed by a security-definer database function for the caller; direct counter writes are denied to prevent quota resets across sessions.
 - Google IDs have a per-map unique database index including archived places; re-adding restores the existing row so concurrent requests cannot create duplicate places.
 - Country codes for Google cities use the bundled Natural Earth polygons with Turf point-in-polygon, avoiding unapproved external geocoding APIs.
-- Café marker art is centred in its box and anchored at its centre with no offset; zoom scaling and selection effects apply only via `icon-size` or the inner artwork (CSS variable), never the marker root, so markers cannot drift from their coordinates.
-- Blue Bottle status is the bottle's liquid level (clip-path in `src/lib/marker-art.ts`), not a color or a different icon: one source for map and cards.
+- Café markers are centre-anchored; all sizes live in `src/lib/marker-config.ts`; zoom/selection change only `icon-size` or the inner picture's width/height, never the marker root.
+- Blue Bottle status is the liquid level, the bottle path painted to the surface (no clip-path); `cafeIcon` in `src/lib/marker-art.ts` is the one icon source for map and cards.
