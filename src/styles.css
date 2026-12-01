@@ -186,7 +186,14 @@
 }
 
 /* Dotted notebook paper used behind full-page screens. */
-/* The fixed title slot preserves tab positions; only the floating artwork changes size. */
+/* Only the overlay title slot changes height: tabs follow it without resizing the map. */
+.map-brand-header-slot {
+  height: 1rem;
+  transition: height var(--header-transition) ease;
+}
+.map-brand-header-slot[data-expanded="true"] {
+  height: 3rem;
+}
 .map-brand-header::before {
   content: "";
   position: absolute;
@@ -213,7 +220,7 @@
   opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
-  .map-brand-header-name, .map-brand-header-tagline { transition: none; }
+  .map-brand-header-slot, .map-brand-header-name, .map-brand-header-tagline { transition: none; }
 }
 
 @utility paper-dots {

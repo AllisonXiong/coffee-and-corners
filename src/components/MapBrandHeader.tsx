@@ -47,9 +47,9 @@ export function MapBrandHeader() {
   } as CSSProperties;
 
   return (
-    <div className="relative h-12 w-full shrink-0">
+    <div className="map-brand-header-slot relative w-full shrink-0" data-expanded={expanded} style={config}>
       <h1 className="map-brand-header pointer-events-auto absolute top-0 left-1/2 max-w-full -translate-x-1/2 text-center"
-        data-expanded={expanded} style={config}
+        data-expanded={expanded}
         onPointerEnter={(event) => {
           if (event.pointerType === "touch") return;
           hovering.current = true;
