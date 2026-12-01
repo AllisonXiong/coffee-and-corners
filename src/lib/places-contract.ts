@@ -54,8 +54,8 @@ export function placesSearchBody(input: PlacesQuery, includeType = true, restric
         radius: PLACES_REGION_BIAS_RADIUS_METERS } },
     } : bounds ? {
       locationRestriction: { rectangle: {
-        low: { latitude: input.bounds.south, longitude: input.bounds.west },
-        high: { latitude: input.bounds.north, longitude: input.bounds.east } } },
+        low: { latitude: bounds.south, longitude: bounds.west },
+        high: { latitude: bounds.north, longitude: bounds.east } } },
     } : input.lat !== undefined && input.lng !== undefined ? {
       locationBias: { circle: { center: { latitude: input.lat, longitude: input.lng }, radius: PLACES_BIAS_RADIUS_METERS } },
     } : {}),
