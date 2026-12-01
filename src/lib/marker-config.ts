@@ -17,9 +17,9 @@ export const BASE_HEIGHT_PX = {
   /** 咖啡杯：只有 K 去过的普通咖啡店，以及还没人去过的空心杯。 */
   cup: 40,
   /** 小熊抱杯：O 和 K 都去过的普通咖啡店。 */
-  bearCup: 46,
+  bearCup: 40,
   /** Blue Bottle 瓶子：空瓶、半满、满瓶都用这个高度。 */
-  bottle: 46,
+  bottle: 40,
 } as const;
 
 /**
