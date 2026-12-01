@@ -11,6 +11,7 @@ const place: DisplayPlace = {
   country_en: "United States", country_zh: null, address: null, brand: "other",
   external_id: null, archived: false, created_by: "me", created_at: "", brand_store_id: null,
   names_complete: false, confidence: null, coord_quality: null,
+  google_place_id: null, maps_url: null,
 };
 const members: Member[] = [{ id: "member", map_id: "map", user_id: "me", slot: 1, letter: "O", created_at: "" }];
 const visit: Visit = { id: "visit", place_id: "city", map_id: "map", user_id: "me", visited: true,

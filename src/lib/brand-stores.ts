@@ -1,5 +1,7 @@
 import type { Tables } from "@/integrations/supabase/types";
 import type { MapData, Place, Visit } from "@/lib/map-data";
+import { distanceKm } from "@/lib/city-selection";
+import { BLUE_BOTTLE_MATCH_KM } from "@/lib/places-contract";
 
 export type BrandStore = Tables<"brand_stores">;
 export type DisplayPlace = Place & { confidence: string | null; coord_quality: string | null };
@@ -8,6 +10,12 @@ export const storeIdFromPlace = (id: string) => id.startsWith("store:") ? id.sli
 export const needsVerification = (confidence: string | null) => confidence?.startsWith("C") ?? false;
 export const validStoreCoordinates = (lat: number, lng: number) =>
   Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+
+export function nearbyBlueBottle<T extends { lat: number; lng: number }>(stores: T[], coordinates: { lat: number; lng: number }): T | undefined {
+  return stores.map((store) => ({ store, distance: distanceKm(store, coordinates) }))
+    .filter((match) => match.distance <= BLUE_BOTTLE_MATCH_KM)
+    .sort((a, b) => a.distance - b.distance)[0]?.store;
+}
 
 export function catalogPlaces(stores: BrandStore[], data: MapData, mapId: string): DisplayPlace[] {
   const linked = new Map(data.places.filter((p) => p.brand_store_id).map((p) => [p.brand_store_id, p]));

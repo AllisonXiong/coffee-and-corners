@@ -120,8 +120,13 @@ export function useSetVisit(mapId: string, userId: string) {
   const queryClient = useQueryClient();
   const key = ["mapdata", mapId] as const;
   return useMutation({
-    mutationFn: async ({ placeId, patch }: { placeId: string; patch: VisitPatch }) => {
+    mutationFn: async ({ placeId, patch, details }: { placeId: string; patch: VisitPatch; details?: { google_place_id?: string; maps_url?: string } }) => {
       const actualId = await resolvedPlaceId(mapId, placeId);
+      if (details) {
+        const update = await supabase.from("places").update({ ...details, archived: false })
+          .eq("id", actualId).eq("map_id", mapId);
+        if (update.error) throw update.error;
+      }
       const { error } = await supabase.from("visits").upsert(
         {
           place_id: actualId,

@@ -10,7 +10,7 @@ import { CAFE_ICON_OFFSET, cafeImageKey, drawCafeMarker, type Brand } from "@/li
 import { STATUS_COLORS, statusLabel, type Status } from "@/lib/status";
 import { useI18n } from "@/lib/i18n";
 import { checkInExclusion, cityFilter, labelExpression, sparseCityNames, type LabelFeature } from "@/lib/map-labels";
-import { cityFromBaseProperties, type CityCandidate, type CountrySelection } from "@/lib/city-selection";
+import { type CityCandidate, type CountrySelection } from "@/lib/city-selection";
 import { cityVisitAreas } from "@/lib/city-areas";
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -45,6 +45,7 @@ type Props = {
   onCityPick: (city: CityCandidate) => void;
   onBlankLand: (coordinates: { lat: number; lng: number }) => void;
   onPlace: (coords: { lat: number; lng: number }) => void;
+  onCenterChange?: (coords: { lat: number; lng: number }) => void;
 };
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
@@ -170,6 +171,12 @@ export default function WorldMap(props: Props) {
         mapRef.current = map;
         const m = map;
         m.touchZoomRotate.disableRotation();
+        const reportCenter = () => {
+          const center = m.getCenter();
+          propsRef.current.onCenterChange?.({ lat: center.lat, lng: center.lng });
+        };
+        m.on("moveend", reportCenter);
+        reportCenter();
 
         m.on("load", () => {
           const firstSymbol = m.getStyle().layers.find((l) => l.type === "symbol")?.id;
@@ -331,13 +338,9 @@ export default function WorldMap(props: Props) {
             const coordinates = label ? pointCoordinates(label) : null;
             if (label && coordinates) {
               const [lng, lat] = coordinates;
-              const country = countryAt(m.project([lng, lat]));
-              const candidate = cityFromBaseProperties(label.properties, { lat, lng }, country?.code ?? null);
-              if (candidate) {
-                propsRef.current.onCountrySelect(null);
-                propsRef.current.onCityPick(candidate);
-                return;
-              }
+              propsRef.current.onCountrySelect(null);
+              propsRef.current.onBlankLand({ lat, lng });
+              return;
             }
             const country = countryAt(e.point);
             if (country) {

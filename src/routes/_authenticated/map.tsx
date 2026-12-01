@@ -5,7 +5,8 @@ import { Plus } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { AddCafeDialog, AddCityDialog } from "@/components/AddPlaceDialogs";
+import { AddCafeDialog } from "@/components/AddPlaceDialogs";
+import { PlacesSearchDialog } from "@/components/PlacesSearchDialog";
 import { Onboarding } from "@/components/Onboarding";
 import { CountryCard, PlaceCard, todayLocal } from "@/components/PlaceCard";
 import { StatsPanel } from "@/components/StatsPanel";
@@ -25,9 +26,12 @@ import {
   type VisitPatch,
 } from "@/lib/map-data";
 import { countStatuses, countryStatus, placeStatus, type Status } from "@/lib/status";
-import { catalogPlaces, catalogVisits, type DisplayPlace } from "@/lib/brand-stores";
+import { catalogPlaces, catalogVisits, nearbyBlueBottle, storePlaceId, type DisplayPlace } from "@/lib/brand-stores";
 import { findDuplicateCity, localizedCityName, localizedCountryName, type CityCandidate, type CountrySelection } from "@/lib/city-selection";
 import { cityResultCandidate, reverseCity } from "@/lib/city-search";
+import { placesErrorKey, usePlacesApi } from "@/lib/places-client";
+import { countryFromAddress, isBlueBottleName, type GooglePlace } from "@/lib/places-contract";
+import { countryCodeAt } from "@/lib/country-boundaries";
 
 const WorldMap = lazy(() => import("@/components/WorldMap"));
 
@@ -98,6 +102,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
   const setVisit = useSetVisit(map.id, userId);
   const addPlace = useAddPlace(map.id);
   const archivePlace = useArchivePlace(map.id);
+  const placesApi = usePlacesApi(userId);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<DisplayPlace | null>(null);
@@ -106,6 +111,8 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [liftCountries, setLiftCountries] = useState(false);
   const [cityOpen, setCityOpen] = useState(false);
+  const [cafeSearchOpen, setCafeSearchOpen] = useState(false);
+  const [mapCenter, setMapCenter] = useState({ lat: 37, lng: -95 });
   const [placing, setPlacing] = useState(false);
   const [cafeCoords, setCafeCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [supplementOpen, setSupplementOpen] = useState(false);
@@ -214,11 +221,6 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
     if (!place || (place.kind === "city") !== (layer === "travel")) setSelectedId(null);
   }, [selectedId, data, displayPlaces, layer, draft]);
 
-  const cityIds = useMemo(
-    () => new Set(displayPlaces.flatMap((p) => (p.kind === "city" && p.external_id ? [p.external_id] : []))),
-    [displayPlaces],
-  );
-
   const selectPlace = useCallback((id: string | null) => {
     reverseAbortRef.current?.abort();
     setSelectedId(id);
@@ -260,6 +262,8 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
       address: null,
       brand: "other",
       external_id: candidate.external_id ?? null,
+      google_place_id: null,
+      maps_url: null,
       brand_store_id: null,
       archived: false,
       created_by: userId,
@@ -315,12 +319,65 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
     });
   }
 
+  async function saveManualPlace(place: NewPlace) {
+    const created = await addPlace.mutateAsync(place);
+    setCityOpen(false); setCafeSearchOpen(false); setSelectedCountry(null);
+    setDraft(null); setSelectedId(created.id);
+    setFocus({ lat: created.lat, lng: created.lng, key: Date.now() });
+  }
+
+  async function addGoogleCafe(result: GooglePlace) {
+    let matchedId = displayPlaces.find((place) => place.google_place_id === result.place_id)?.id;
+    const blueBottle = isBlueBottleName(result.name);
+    if (!matchedId && blueBottle) {
+      const candidates = [...stores.map((store) => ({ ...store, id: storePlaceId(store.id) })),
+        ...(data?.places.filter((place) => place.brand === "blue_bottle" && !place.brand_store_id) ?? [])];
+      matchedId = nearbyBlueBottle(candidates, result)?.id;
+    }
+    if (matchedId) {
+      if (blueBottle) {
+        await setVisit.mutateAsync({ placeId: matchedId,
+          patch: { visited: true, visited_on: todayLocal() },
+          details: { google_place_id: result.place_id, maps_url: result.maps_url } });
+      }
+      setCafeSearchOpen(false); setSelectedId(matchedId); setSelectedCountry(null);
+      setFocus({ lat: result.lat, lng: result.lng, key: Date.now() });
+      return;
+    }
+    await saveManualPlace({ kind: "cafe", name: result.name, address: result.address,
+      lat: result.lat, lng: result.lng, google_place_id: result.place_id, external_id: result.place_id,
+      maps_url: result.maps_url, brand: blueBottle ? "blue_bottle" : "other",
+      confidence: blueBottle ? "user_added" : null });
+  }
+
+  async function addGoogleCity(result: GooglePlace) {
+    const country = countryFromAddress(result.address);
+    let place: NewPlace = { kind: "city", name: result.name, address: result.address,
+      lat: result.lat, lng: result.lng, google_place_id: result.place_id, external_id: result.place_id,
+      maps_url: result.maps_url, country, country_code: countryCodeAt(result.lat, result.lng),
+      name_en: lang === "en" ? result.name : null, name_zh: lang === "zh" ? result.name : null,
+      country_en: lang === "en" ? country : null, country_zh: lang === "zh" ? country : null,
+      names_complete: false };
+    try {
+      const fields = await placesApi.enrich({ name: result.name, lat: result.lat, lng: result.lng, google_place_id: result.place_id });
+      place = { ...place, ...fields, name: fields.name_en, country: fields.country_en };
+    } catch (error) { toast.error(t(placesErrorKey(error))); }
+    await saveManualPlace(place);
+  }
+
   async function checkInSelectedCity(patch: VisitPatch) {
     if (!selected || selected.kind !== "city" || checkInPending) return;
     setCheckInPending(true);
     try {
       const mine = displayVisits.find((v) => v.place_id === selected.id && v.user_id === userId);
       const visited = mine?.visited ?? false;
+      let enriched = null;
+      if (!visited && !selected.names_complete) {
+        try {
+          enriched = await placesApi.enrich({ name: selected.name_en || selected.name_zh || selected.name,
+            lat: selected.lat, lng: selected.lng, google_place_id: selected.google_place_id });
+        } catch (error) { toast.error(t(placesErrorKey(error))); }
+      }
       let placeId = selected.id;
       if (selected.id.startsWith("draft:")) {
         const duplicate = findDuplicateCity(displayPlaces.filter((p) => p.kind === "city"), selected);
@@ -339,11 +396,16 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
             lat: selected.lat,
             lng: selected.lng,
             external_id: selected.external_id,
+            ...(enriched ?? {}),
           });
           placeId = created.id;
           setDraft(null);
           setSelectedId(created.id);
         }
+      } else if (enriched) {
+        const updated = await addPlace.mutateAsync({ kind: "city", name: enriched.name_en,
+          lat: selected.lat, lng: selected.lng, external_id: selected.external_id, ...enriched });
+        placeId = updated.id;
       }
       await setVisit.mutateAsync({ placeId, patch: visited
         ? { visited: false }
@@ -378,6 +440,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
           onCityPick={chooseCity}
           onBlankLand={(coordinates) => void onBlankLand(coordinates)}
           onPlace={onPlace}
+          onCenterChange={setMapCenter}
         />
       </Suspense>
 
@@ -442,7 +505,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
             type="button"
             onClick={() => {
               if (layer === "travel") setCityOpen(true);
-              else setPlacing(true);
+              else setCafeSearchOpen(true);
             }}
             className="pointer-events-auto m-4 mb-8 inline-flex h-14 items-center gap-2 rounded-full bg-primary px-6 font-display text-lg font-medium text-primary-foreground shadow-soft transition-transform hover:scale-105 active:scale-95"
           >
@@ -474,7 +537,10 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
         {selectedCountry && <CountryCard code={selectedCountry.code} onClose={() => setSelectedCountry(null)} />}
       </div>
 
-      <AddCityDialog open={cityOpen} onOpenChange={setCityOpen} existingIds={cityIds} onAdd={add} />
+      <PlacesSearchDialog open={cityOpen || cafeSearchOpen} type={cityOpen ? "locality" : "cafe"}
+        userId={userId} center={mapCenter}
+        onOpenChange={(open) => { if (!open) { setCityOpen(false); setCafeSearchOpen(false); } }}
+        onSelect={cityOpen ? addGoogleCity : addGoogleCafe} onManual={saveManualPlace} />
       <AddCafeDialog
         coords={cafeCoords}
         onClose={() => setCafeCoords(null)}

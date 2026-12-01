@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -14,121 +13,6 @@ import { Label } from "@/components/ui/label";
 import { useI18n } from "@/lib/i18n";
 import type { NewPlace } from "@/lib/map-data";
 import { validStoreCoordinates } from "@/lib/brand-stores";
-import { searchCities } from "@/lib/city-search";
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return debounced;
-}
-
-export function AddCityDialog({
-  open,
-  onOpenChange,
-  existingIds,
-  onAdd,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  existingIds: Set<string>;
-  onAdd: (place: NewPlace) => void;
-}) {
-  const { t } = useI18n();
-  const [text, setText] = useState("");
-  const query = useDebounced(text.trim(), 350);
-  const results = useQuery({
-    queryKey: ["city-search", query],
-    queryFn: ({ signal }) => searchCities(query, signal),
-    enabled: open && query.length >= 2,
-    staleTime: 5 * 60_000,
-    retry: false,
-    networkMode: "always",
-  });
-
-  useEffect(() => {
-    if (!open) setText("");
-  }, [open]);
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="rounded-3xl border-2 border-dashed sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="font-display text-2xl">✈️ {t("addCity")}</DialogTitle>
-          <DialogDescription className="sr-only">{t("searchCity")}</DialogDescription>
-        </DialogHeader>
-        <Input
-          autoFocus
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={t("searchCity")}
-          aria-label={t("searchCity")}
-          className="h-12 rounded-2xl"
-        />
-        <div className="max-h-72 min-h-24 overflow-y-auto">
-          {query.length < 2 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">{t("typeToSearch")}</p>
-          ) : results.isPending ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">{t("searching")}</p>
-          ) : results.isError ? (
-            <div className="py-6 text-center">
-              <p role="alert" className="text-sm text-destructive">{t("searchFailed")}</p>
-              <Button variant="outline" className="mt-3" onClick={() => void results.refetch()}>{t("retry")}</Button>
-            </div>
-          ) : results.data.length === 0 ? (
-            <div className="py-6 text-center text-sm text-muted-foreground">
-              <p>{t("noResults")}</p>
-              <p className="mt-2">{t("cityEnglishHint")}</p>
-            </div>
-          ) : (
-            <ul className="space-y-1">
-              {results.data.map((city) => {
-                const exists = existingIds.has(city.externalId);
-                return (
-                  <li key={city.externalId}>
-                    <Button variant="plain" size="plain"
-                      type="button"
-                      onClick={() =>
-                        onAdd({
-                          kind: "city",
-                          name: city.name,
-                          name_zh: city.nameZh,
-                          name_en: city.nameEn,
-                          country: city.country,
-                          country_zh: city.countryZh,
-                          country_en: city.countryEn,
-                          country_code: city.countryCode,
-                          lat: city.lat,
-                          lng: city.lng,
-                          external_id: city.externalId,
-                        })
-                      }
-                      className="flex w-full items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-secondary disabled:opacity-50"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate font-semibold">{city.name}</span>
-                        <span className="block truncate text-xs text-muted-foreground">
-                          {[city.region, city.country].filter(Boolean).join(", ")}
-                        </span>
-                      </span>
-                      {exists && (
-                        <span className="shrink-0 text-xs text-muted-foreground">
-                          {t("alreadyOnMap")}
-                        </span>
-                      )}
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 export function AddCafeDialog({
   coords,
@@ -186,6 +70,7 @@ export function AddCafeDialog({
               name: name.trim(),
               address: address.trim() || null,
               brand: effectiveBrand,
+              confidence: effectiveBrand === "blue_bottle" ? "user_added" : null,
               lat: supplementOpen ? Number(latitude) : coords?.lat ?? 0,
               lng: supplementOpen ? Number(longitude) : coords?.lng ?? 0,
             });

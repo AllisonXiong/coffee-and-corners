@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Plus } from "lucide-react";
+import { placesErrorKey, usePlacesApi } from "@/lib/places-client";
 
 import { rpcErrorKey } from "@/components/Onboarding";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -84,6 +85,11 @@ export function StatsPanel({
   const secondLetter = second?.letter ?? "K";
   const [copied, setCopied] = useState(false);
   const [letter, setLetter] = useState("");
+  const placesApi = usePlacesApi(userId);
+  const backfill = useMutation({
+    mutationFn: () => placesApi.backfill(),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["mapdata", map.id] }),
+  });
 
   const saveLetter = useMutation({
     mutationFn: async (next: string) => {
@@ -220,6 +226,18 @@ export function StatsPanel({
             </Button>
           )}
           {layer === "coffee" && <Button variant="outline" className="w-full rounded-full" onClick={onSupplement}>{t("supplementBlueBottle")}</Button>}
+          <div className="space-y-2">
+            <Button variant="outline" className="w-full rounded-full" disabled={backfill.isPending}
+              onClick={() => backfill.mutate()}>{t(backfill.isPending ? "backfillWorking" : "completeCityNames")}</Button>
+            {backfill.isPending && <progress className="h-2 w-full" aria-label={t("backfillWorking")} />}
+            {backfill.data && <p role="status" className="text-xs text-muted-foreground">
+              {backfill.data.total === 0 ? t("backfillNone") : t("backfillProgress", {
+                success: backfill.data.success, processed: backfill.data.processed, remaining: backfill.data.remaining,
+              })}
+            </p>}
+            {backfill.data && backfill.data.processed > backfill.data.success && <p className="text-xs text-muted-foreground">{t("backfillPartial")}</p>}
+            {backfill.isError && <p role="alert" className="text-xs text-destructive">{t(placesErrorKey(backfill.error))}</p>}
+          </div>
           <Button variant="plain" size="plain"
             type="button"
             onClick={() => void signOut()}

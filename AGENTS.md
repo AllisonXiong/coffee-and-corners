@@ -35,7 +35,7 @@ use the editor.
 - Visit-status rules (place status, label, country color) live only in `src/lib/status.ts` and are covered by `src/test/status.test.ts`: one source for map, cards and stats.
 - Maps are created and joined only through the `create_map` / `join_map` database functions: they enforce the two-member limit; there are no insert policies on `maps` or `map_members`.
 - Un-visiting sets `visits.visited = false` and removing a place sets `places.archived = true`; rows are never deleted, because realtime delete events cannot be filtered per map.
-- The browser reads and writes through the Supabase client under RLS (`src/lib/map-data.ts`); no server functions are needed for map data.
+- Ordinary map data reads/writes use the browser RLS client in `src/lib/map-data.ts`; Google backfill uses the caller's RLS server client so only that member's map can be updated.
 - `src/components/WorldMap.tsx` is the only module that imports maplibre-gl and is loaded with `React.lazy`: the library touches the browser at import time.
 - Café markers are canvas-drawn images registered with the map (`src/lib/marker-art.ts`) so they can cluster; city pins are DOM markers so they can use the web font.
 - UI strings go through `src/lib/i18n.tsx` (English and Simplified Chinese); add both languages for every new string.
@@ -45,12 +45,16 @@ use the editor.
 - Global brand catalogs are read-only; map-specific place rows reference stores and are materialized only by an explicit visit or hide action through `ensure_brand_store_place`, retaining existing visit RLS and realtime.
 - Catalog stores use stable `store:` presentation IDs; `catalogPlaces` and `catalogVisits` normalize linked rows, hiding and progress through one shared projection.
 - User-supplemented brand stores are map-owned places, not writes to the global read-only catalog, so additions and hiding affect only the couple's map.
-- City search lives in `src/lib/city-search.ts`: bounded Photon requests fall back to Open-Meteo geocoding, and query retries are explicit so unavailable providers cannot leave the dialog waiting indefinitely.
+- Add-place Google search uses `places-search.functions.ts`, a server-only provider helper, and session-scoped Query caching in `places-client.ts`; explicit retries and manual fallback prevent provider failures from blocking additions.
 - City selection, localized names and 30 km/name dedupe use `src/lib/city-selection.ts`; missing English/Chinese names never fall back to unclassified local-language names.
 - City bilingual fields and completeness are stored on `places`, not a separate cities table, preserving shared visits, RLS and realtime.
-- Travel blank-land selection uses Photon reverse geocoding with a 6-second deadline and a 60 km city/town distance limit; do not add the deferred Google integration.
+- Travel base-label/blank-land clicks use Photon reverse geocoding with a bounded deadline and distance filter; Google bilingual enrichment runs only after an explicit add/check-in/backfill action to avoid charges while browsing.
 - Country fill/extrusion is selection-only and uses feature-state; visits tint city pins and local city-centre vicinities only, preventing national check-in coloration.
 - Preserve MapLibre's marker classes and animate only inner artwork so DOM city markers remain geographically aligned.
 - City visit shading uses a geodesic city-centre vicinity in `src/lib/city-areas.ts`, not an administrative boundary; this keeps visit tint local without coloring a country.
 - City cards keep unsaved date/note drafts until check-in and save existing-visit edits without closing the card, so metadata entry remains possible.
 - City selection adds one same-URL history entry so browser Back cancels selection instead of leaving the map.
+- Google search is authenticated same-origin TanStack POST RPC, not a separately deployed Edge Function; dedicated auth middleware returns safe 401 errors without modifying generated auth modules.
+- Search request counts are atomically consumed by a security-definer database function for the caller; direct counter writes are denied to prevent quota resets across sessions.
+- Google IDs have a per-map unique database index including archived places; re-adding restores the existing row so concurrent requests cannot create duplicate places.
+- Country codes for Google cities use the bundled Natural Earth polygons with Turf point-in-polygon, avoiding unapproved external geocoding APIs.
