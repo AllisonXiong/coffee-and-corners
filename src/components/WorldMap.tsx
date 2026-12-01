@@ -314,7 +314,7 @@ export default function WorldMap(props: Props) {
             data: { type: "FeatureCollection", features: [] },
             cluster: true,
             clusterRadius: CLUSTER_GROUP_RADIUS_PX,
-            clusterMaxZoom: 9,
+            clusterMaxZoom: 6,
             clusterProperties: { visited: ["+", ["case", ["get", "visited"], 1, 0]] },
           });
           m.addLayer({
@@ -793,26 +793,22 @@ export default function WorldMap(props: Props) {
         markers.delete(id);
       }
     }
-    map
-      .getSource<GeoJSONSource>(LABEL_COLLISIONS)
-      ?.setData({
-        type: "FeatureCollection",
-        features:
-          layer === "travel"
-            ? cities.map((city) => ({
-                type: "Feature",
-                geometry: { type: "Point", coordinates: [city.lng, city.lat] },
-                properties: {
-                  label:
-                    selectedCity?.id === city.id
-                      ? city.name
-                      : statusLabel(city.status, firstLetter, secondLetter) || "●",
-                  size: selectedCity?.id === city.id ? 18 : 30,
-                  sort: selectedCity?.id === city.id ? 20000 : 10000,
-                },
-              }))
-            : [],
-      });
+    map.getSource<GeoJSONSource>(LABEL_COLLISIONS)?.setData({
+      type: "FeatureCollection",
+      features:
+        layer === "travel"
+          ? cities.map((city) => ({
+              type: "Feature",
+              geometry: { type: "Point", coordinates: [city.lng, city.lat] },
+              properties: {
+                label:
+                  selectedCity?.id === city.id ? city.name : statusLabel(city.status, firstLetter, secondLetter) || "●",
+                size: selectedCity?.id === city.id ? 18 : 30,
+                sort: selectedCity?.id === city.id ? 20000 : 10000,
+              },
+            }))
+          : [],
+    });
     refreshLabelsRef.current?.();
   }, [ready, places, layer, firstLetter, secondLetter, selectedCity]);
 
