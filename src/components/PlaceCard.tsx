@@ -231,25 +231,3 @@ export function PlaceCard({
     </section>
   );
 }
-
-export function CountryCard({ code, onClose }: { code: string; onClose: () => void }) {
-  const { t, lang } = useI18n();
-  const name = countryName(code, lang) ?? code;
-  return (
-    <section aria-label={name}
-      className="place-card-enter pointer-events-auto relative mx-auto w-full max-w-lg rounded-t-3xl border-2 border-b-0 border-dashed border-border bg-card p-5 pb-6 shadow-soft sm:mb-4 sm:rounded-3xl sm:border-b-2">
-      <span className="washi" aria-hidden />
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{code}</p>
-          <h2 className="font-display text-2xl font-semibold">{name}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{t("zoomForCities")}</p>
-        </div>
-        <Button variant="plain" size="plain" type="button" onClick={onClose} aria-label={t("cancel")}
-          className="shrink-0 rounded-full p-2 text-muted-foreground hover:bg-secondary">
-          <X className="h-5 w-5" />
-        </Button>
-      </div>
-    </section>
-  );
-}

@@ -14,6 +14,11 @@ export const placesQuerySchema = z.object({
   lng: z.number().finite().min(-180).max(180).optional(),
   type: z.enum(["cafe", "locality"]),
   lang: z.enum(["zh-CN", "en"]),
+  /** Optional hard limit: only results inside this rectangle (used when searching within a selected region). */
+  bounds: z.object({
+    south: z.number().finite().min(-90).max(90), west: z.number().finite().min(-180).max(180),
+    north: z.number().finite().min(-90).max(90), east: z.number().finite().min(-180).max(180),
+  }).refine((b) => b.south < b.north && b.west < b.east, "Invalid bounds").optional(),
 }).refine((data) => (data.lat === undefined) === (data.lng === undefined), "Both coordinates are required");
 export const placesRequestSchema = z.union([placesQuerySchema, z.object({ backfill: z.literal(true) })]);
 export type PlacesQuery = z.infer<typeof placesQuerySchema>;
@@ -36,7 +41,11 @@ export function placesSearchBody(input: PlacesQuery, includeType = true) {
   return {
     textQuery: input.query, languageCode: input.lang, pageSize: PLACES_RESULT_LIMIT,
     ...(includeType ? { includedType: input.type } : {}),
-    ...(input.lat !== undefined && input.lng !== undefined ? {
+    ...(input.bounds ? {
+      locationRestriction: { rectangle: {
+        low: { latitude: input.bounds.south, longitude: input.bounds.west },
+        high: { latitude: input.bounds.north, longitude: input.bounds.east } } },
+    } : input.lat !== undefined && input.lng !== undefined ? {
       locationBias: { circle: { center: { latitude: input.lat, longitude: input.lng }, radius: PLACES_BIAS_RADIUS_METERS } },
     } : {}),
   };
@@ -51,5 +60,7 @@ export function countryFromAddress(address: string, knownName?: string | null): 
 export const isBlueBottleName = (name: string) => /blue\s*bottle/i.test(name);
 export function placesCacheKey(userId: string, query: PlacesQuery) {
   // Bias is deliberately not a cache dimension: repeated keywords in this session are free.
-  return ["places-search", userId, query.type, query.lang, query.query.trim().toLocaleLowerCase()] as const;
+  // A region limit changes the answer, so it is one.
+  const area = query.bounds ? [query.bounds.south, query.bounds.west, query.bounds.north, query.bounds.east].map((n) => n.toFixed(2)).join(",") : "";
+  return ["places-search", userId, query.type, query.lang, query.query.trim().toLocaleLowerCase(), area] as const;
 }

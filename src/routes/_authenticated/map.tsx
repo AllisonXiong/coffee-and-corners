@@ -8,7 +8,8 @@ import { toast } from "sonner";
 import { AddCafeDialog } from "@/components/AddPlaceDialogs";
 import { PlacesSearchDialog } from "@/components/PlacesSearchDialog";
 import { Onboarding } from "@/components/Onboarding";
-import { CountryCard, PlaceCard, todayLocal } from "@/components/PlaceCard";
+import { PlaceCard, todayLocal } from "@/components/PlaceCard";
+import { RegionPanel } from "@/components/RegionPanel";
 import { StatsPanel } from "@/components/StatsPanel";
 import type { MapFocus, MapPlace } from "@/components/WorldMap";
 import { useI18n } from "@/lib/i18n";
@@ -27,7 +28,9 @@ import {
 } from "@/lib/map-data";
 import { countStatuses, countryStatus, placeStatus, type Status } from "@/lib/status";
 import { catalogPlaces, catalogVisits, nearbyBlueBottle, storePlaceId, type DisplayPlace } from "@/lib/brand-stores";
-import { findDuplicateCity, localizedCityName, localizedCountryName, type CityCandidate, type CountrySelection } from "@/lib/city-selection";
+import { findDuplicateCity, localizedCityName, localizedCountryName, type CityCandidate } from "@/lib/city-selection";
+import type { RegionCity, RegionFeature } from "@/lib/admin-regions";
+import { DEMO_PARAM, withDemoData } from "@/lib/demo-data";
 import { cityResultCandidate, reverseCity } from "@/lib/city-search";
 import { placesErrorKey, usePlacesApi } from "@/lib/places-client";
 import { countryFromAddress, isBlueBottleName, type GooglePlace } from "@/lib/places-contract";
@@ -37,12 +40,14 @@ const WorldMap = lazy(() => import("@/components/WorldMap"));
 
 type Layer = "coffee" | "travel";
 const LIFT_STORAGE_KEY = "our-map-lift-countries";
-const REGION_FILL_STORAGE_KEY = "our-map-region-fill";
 
 export const Route = createFileRoute("/_authenticated/map")({
   // Coffee is the default layer and stays out of the URL.
-  validateSearch: (search: Record<string, unknown>): { layer?: Layer } =>
-    search["layer"] === "travel" ? { layer: "travel" } : {},
+  // ?demo=states lays sample check-ins over the map in memory, for looking at the colors.
+  validateSearch: (search: Record<string, unknown>): { layer?: Layer; demo?: typeof DEMO_PARAM } => ({
+    ...(search["layer"] === "travel" ? { layer: "travel" as const } : {}),
+    ...(search["demo"] === DEMO_PARAM ? { demo: DEMO_PARAM } : {}),
+  }),
   loader: async ({ context }) => {
     await Promise.all([context.queryClient.ensureQueryData(membershipQuery(context.userId)),
       context.queryClient.ensureQueryData(brandStoresQuery())]);
@@ -93,11 +98,13 @@ function MapPage() {
   return <SharedMap map={data.map} members={data.members} userId={userId} />;
 }
 
-function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; userId: string }) {
+function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; members: Member[]; userId: string }) {
   const { t, lang } = useI18n();
-  const layer: Layer = Route.useSearch().layer ?? "coffee";
+  const search = Route.useSearch();
+  const layer: Layer = search.layer ?? "coffee";
+  const demo = search.demo === DEMO_PARAM;
   const navigate = Route.useNavigate();
-  const { data } = useQuery(mapDataQuery(map.id));
+  const { data: savedData } = useQuery(mapDataQuery(map.id));
   const { data: stores } = useSuspenseQuery(brandStoresQuery());
   useMapRealtime(map.id, userId);
   const setVisit = useSetVisit(map.id, userId);
@@ -107,11 +114,12 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<DisplayPlace | null>(null);
-  const [selectedCountry, setSelectedCountry] = useState<CountrySelection | null>(null);
+  const [selectedRegion, setSelectedRegion] = useState<RegionFeature | null>(null);
+  const [regionCityList, setRegionCityList] = useState<{ regionId: number; cities: RegionCity[] } | null>(null);
+  const onRegionCities = useCallback((regionId: number, cities: RegionCity[]) => setRegionCityList({ regionId, cities }), []);
   const [checkInPending, setCheckInPending] = useState(false);
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [liftCountries, setLiftCountries] = useState(false);
-  const [regionFill, setRegionFill] = useState(true);
   const [cityOpen, setCityOpen] = useState(false);
   const [cafeSearchOpen, setCafeSearchOpen] = useState(false);
   const [mapCenter, setMapCenter] = useState({ lat: 37, lng: -95 });
@@ -121,6 +129,14 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
   const reverseAbortRef = useRef<AbortController | null>(null);
   const reverseRequestRef = useRef(0);
   const selectionHistoryRef = useRef(false);
+  // Demo mode only changes what is shown: the saved data and members are never touched.
+  const { data, members } = useMemo(() => demo && savedData
+    ? withDemoData(savedData, stores, savedMembers, map.id) : { data: savedData, members: savedMembers },
+  [demo, savedData, stores, savedMembers, map.id]);
+  const demoBlocked = () => {
+    if (demo) toast.info(t("demoReadOnly"));
+    return demo;
+  };
   const displayPlaces = useMemo(() => catalogPlaces(stores, data ?? { places: [], visits: [] }, map.id), [stores, data, map.id]);
   const displayVisits = useMemo(() => data ? catalogVisits(data) : [], [data]);
 
@@ -131,36 +147,30 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
       reverseAbortRef.current?.abort();
       setSelectedId(null);
       setDraft(null);
-      setSelectedCountry(null);
+      setSelectedRegion(null);
     };
     window.addEventListener("popstate", cancelOnBack);
     return () => window.removeEventListener("popstate", cancelOnBack);
   }, []);
 
   useEffect(() => {
-    if ((selectedId || selectedCountry) && !selectionHistoryRef.current) {
+    if ((selectedId || selectedRegion) && !selectionHistoryRef.current) {
       window.history.pushState({ ...window.history.state, mapSelection: true }, "", window.location.href);
       selectionHistoryRef.current = true;
-    } else if (!selectedId && !selectedCountry && selectionHistoryRef.current) {
+    } else if (!selectedId && !selectedRegion && selectionHistoryRef.current) {
       selectionHistoryRef.current = false;
       window.history.back();
     }
-  }, [selectedId, selectedCountry]);
+  }, [selectedId, selectedRegion]);
 
   useEffect(() => {
     if (window.localStorage.getItem(LIFT_STORAGE_KEY) === "true") setLiftCountries(true);
-    if (window.localStorage.getItem(REGION_FILL_STORAGE_KEY) === "false") setRegionFill(false);
     return () => reverseAbortRef.current?.abort();
   }, []);
 
   const changeLiftCountries = (enabled: boolean) => {
     setLiftCountries(enabled);
     window.localStorage.setItem(LIFT_STORAGE_KEY, String(enabled));
-  };
-
-  const changeRegionFill = (enabled: boolean) => {
-    setRegionFill(enabled);
-    window.localStorage.setItem(REGION_FILL_STORAGE_KEY, String(enabled));
   };
 
   const first = members.find((m) => m.slot === 1);
@@ -234,13 +244,13 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
   const selectPlace = useCallback((id: string | null) => {
     reverseAbortRef.current?.abort();
     setSelectedId(id);
-    setSelectedCountry(null);
+    setSelectedRegion(null);
     if (!id) setDraft(null);
   }, []);
 
-  const selectCountry = useCallback((country: CountrySelection | null) => {
-    setSelectedCountry(country);
-    if (country) {
+  const selectRegion = useCallback((region: RegionFeature | null) => {
+    setSelectedRegion(region);
+    if (region) {
       reverseAbortRef.current?.abort();
       setSelectedId(null);
       setDraft(null);
@@ -249,7 +259,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
 
   const chooseCity = useCallback((candidate: CityCandidate) => {
     reverseAbortRef.current?.abort();
-    setSelectedCountry(null);
+    setSelectedRegion(null);
     setPlacing(false);
     const existing = findDuplicateCity(displayPlaces.filter((p) => p.kind === "city"), candidate);
     if (existing) {
@@ -306,12 +316,13 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
   const onPlace = useCallback((coords: { lat: number; lng: number }) => {
     setPlacing(false);
     setSelectedId(null);
-    setSelectedCountry(null);
+    setSelectedRegion(null);
     setDraft(null);
     setCafeCoords(coords);
   }, []);
 
   function add(place: NewPlace) {
+    if (demoBlocked()) return;
     if (place.kind === "city" && findDuplicateCity(displayPlaces.filter((p) => p.kind === "city"), place)) {
       setCityOpen(false);
       chooseCity(place as CityCandidate);
@@ -322,7 +333,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
         setCityOpen(false);
         setCafeCoords(null);
         setSupplementOpen(false);
-        setSelectedCountry(null);
+        setSelectedRegion(null);
         setSelectedId(created.id);
       },
       onError: () => toast.error(t("errGeneric")),
@@ -330,13 +341,15 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
   }
 
   async function saveManualPlace(place: NewPlace) {
+    if (demoBlocked()) return;
     const created = await addPlace.mutateAsync(place);
-    setCityOpen(false); setCafeSearchOpen(false); setSelectedCountry(null);
+    setCityOpen(false); setCafeSearchOpen(false); setSelectedRegion(null);
     setDraft(null); setSelectedId(created.id);
     setFocus({ lat: created.lat, lng: created.lng, key: Date.now() });
   }
 
   async function addGoogleCafe(result: GooglePlace) {
+    if (demoBlocked()) return;
     let matchedId = displayPlaces.find((place) => place.google_place_id === result.place_id)?.id;
     const blueBottle = isBlueBottleName(result.name);
     if (!matchedId && blueBottle) {
@@ -350,7 +363,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
           patch: { visited: true, visited_on: todayLocal() },
           details: { google_place_id: result.place_id, maps_url: result.maps_url } });
       }
-      setCafeSearchOpen(false); setSelectedId(matchedId); setSelectedCountry(null);
+      setCafeSearchOpen(false); setSelectedId(matchedId); setSelectedRegion(null);
       setFocus({ lat: result.lat, lng: result.lng, key: Date.now() });
       return;
     }
@@ -361,6 +374,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
   }
 
   async function addGoogleCity(result: GooglePlace) {
+    if (demoBlocked()) return;
     const country = countryFromAddress(result.address);
     let place: NewPlace = { kind: "city", name: result.name, address: result.address,
       lat: result.lat, lng: result.lng, google_place_id: result.place_id, external_id: result.place_id,
@@ -376,7 +390,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
   }
 
   async function checkInSelectedCity(patch: VisitPatch) {
-    if (!selected || selected.kind !== "city" || checkInPending) return;
+    if (!selected || selected.kind !== "city" || checkInPending || demoBlocked()) return;
     setCheckInPending(true);
     try {
       const mine = displayVisits.find((v) => v.place_id === selected.id && v.user_id === userId);
@@ -423,7 +437,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
       setFocus({ lat: selected.lat, lng: selected.lng, key: Date.now() });
       setSelectedId(null);
       setDraft(null);
-      setSelectedCountry(null);
+      setSelectedRegion(null);
     } catch {
       toast.error(t("errGeneric"));
     } finally {
@@ -442,13 +456,12 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
           placing={placing}
           selectedId={selectedId}
           selectedCity={selectedCity}
-          selectedCountryCode={selectedCountry?.code ?? null}
+          selectedRegionId={selectedRegion?.id ?? null}
           liftCountries={liftCountries}
-          regionFill={regionFill}
           focus={focus}
           onSelect={selectPlace}
-          onCountrySelect={selectCountry}
-          onCityPick={chooseCity}
+          onRegionSelect={selectRegion}
+          onRegionCities={onRegionCities}
           onBlankLand={(coordinates) => void onBlankLand(coordinates)}
           onPlace={onPlace}
           onCenterChange={setMapCenter}
@@ -471,8 +484,9 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
                 setPlacing(false);
                 setSelectedId(null);
                 setDraft(null);
-                setSelectedCountry(null);
-                void navigate({ to: ".", search: l === "travel" ? { layer: l } : {}, replace: true });
+                setSelectedRegion(null);
+                void navigate({ to: ".", replace: true,
+                  search: { ...(l === "travel" ? { layer: l } : {}), ...(demo ? { demo: DEMO_PARAM } : {}) } });
               }}
               className={`rounded-full px-5 py-2 transition-colors ${
                 layer === l ? "bg-both text-both-foreground shadow-soft" : "text-muted-foreground"
@@ -486,7 +500,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
           <StatsPanel
             layer={layer}
             map={map}
-            members={members}
+            members={savedMembers}
             userId={userId}
             blueBottle={stats.blueBottle}
             cafeVisits={stats.cafeVisits}
@@ -496,10 +510,14 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
             onSupplement={() => { setSelectedId(null); setSupplementOpen(true); }}
             liftCountries={liftCountries}
             onLiftCountriesChange={changeLiftCountries}
-            regionFill={regionFill}
-            onRegionFillChange={changeRegionFill}
           />
         </div>
+        {demo && (
+          <p role="status" data-testid="demo-badge"
+            className="pointer-events-auto rounded-full border-2 border-dashed border-destructive bg-card px-4 py-1.5 text-sm font-semibold text-destructive shadow-soft select-none lg:absolute lg:top-4 lg:left-20">
+            🧪 {t("demoMode")} <span className="font-normal text-muted-foreground">· {t("demoHint")}</span>
+          </p>
+        )}
         {placing && (
           <p
             role="status"
@@ -514,7 +532,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-end">
-        {!selected && !selectedCountry && (
+        {!selected && !selectedRegion && (
           <Button variant="plain" size="plain"
             type="button"
             onClick={() => {
@@ -533,7 +551,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
             visits={displayVisits}
             members={members}
             userId={userId}
-            onSetVisit={(patch) =>
+            onSetVisit={(patch) => !demoBlocked() &&
               setVisit.mutate(
                 { placeId: selectedForDisplay.id, patch },
                 { onError: () => toast.error(t("errGeneric")) },
@@ -542,13 +560,19 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
             onCheckIn={(patch) => void checkInSelectedCity(patch)}
             checkInPending={checkInPending}
             onRemove={() => {
+              if (demoBlocked()) return;
               archivePlace.mutate(selectedForDisplay.id, { onError: () => toast.error(t("errGeneric")) });
               setSelectedId(null);
             }}
             onClose={() => selectPlace(null)}
           />
         )}
-        {selectedCountry && <CountryCard code={selectedCountry.code} onClose={() => setSelectedCountry(null)} />}
+        {selectedRegion && !selectedForDisplay && layer === "travel" && (
+          <RegionPanel key={selectedRegion.id} region={selectedRegion} cities={regionCityList?.regionId === selectedRegion.id ? regionCityList.cities : null} userId={userId}
+            busy={addPlace.isPending} onPick={chooseCity}
+            onSearchPick={(place) => void addGoogleCity(place).catch(() => toast.error(t("errGeneric")))}
+            onClose={() => setSelectedRegion(null)} />
+        )}
       </div>
 
       <PlacesSearchDialog open={cityOpen || cafeSearchOpen} type={cityOpen ? "locality" : "cafe"}

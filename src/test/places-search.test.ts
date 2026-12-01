@@ -55,6 +55,15 @@ describe("Google Places search contract", () => {
     expect(placesCacheKey("me", input)).not.toEqual(placesCacheKey("partner", input));
     expect(placesCacheKey("me", input)).not.toEqual(placesCacheKey("me", { ...input, lang: "zh-CN" }));
   });
+  it("limits a search inside a selected region to its rectangle", () => {
+    const bounds = { south: 37, west: -91.5, north: 42.5, east: -87.5 };
+    const body = placesSearchBody({ ...input, bounds });
+    expect(body).toMatchObject({ locationRestriction: { rectangle: {
+      low: { latitude: 37, longitude: -91.5 }, high: { latitude: 42.5, longitude: -87.5 } } } });
+    expect(body).not.toHaveProperty("locationBias");
+    expect(placesCacheKey("me", { ...input, bounds })).not.toEqual(placesCacheKey("me", input));
+    expect(placesQuerySchema.safeParse({ ...input, bounds: { ...bounds, north: 30 } }).success).toBe(false);
+  });
   it("matches a Blue Bottle within 150 meters, not beyond it", () => {
     const coordinates = { lat: 0, lng: 0 };
     const near = { id: "near", lat: 0.00134, lng: 0 };

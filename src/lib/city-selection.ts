@@ -17,8 +17,6 @@ export type CityCandidate = CityNameFields & {
   external_id?: string | null;
 };
 
-export type CountrySelection = { code: string };
-
 export const CITY_DUPLICATE_RADIUS_KM = 30;
 export const NEAREST_CITY_RADIUS_KM = 60;
 

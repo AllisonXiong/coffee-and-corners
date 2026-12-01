@@ -1,29 +1,55 @@
-// Province / state fill for the travel layer. Tweak the look here.
-export const REGION_FILL_OPACITY = 0.4;
-/** Lighter relatives of the O / K / OK status colors: the fill is a backdrop, city bubbles keep the full colors. */
-export const REGION_FILL_COLORS = { first: "#7DDCB5", second: "#7A4A38", both: "#FFCB45" } as const;
-export const REGION_UNVISITED_FILL = "#FFFFFF";
-export const REGION_OUTLINE_COLOR = "#9C8B7E";
+// Province / state layer for the travel map. Every look and threshold is a constant here.
+import booleanPointInPolygon from "@turf/boolean-point-in-polygon";
+import type { Feature, FeatureCollection, MultiLineString, MultiPolygon, Point, Polygon, Position } from "geojson";
+import { mesh, feature as topoFeature } from "topojson-client";
+import type { GeometryCollection, Topology } from "topojson-specification";
+import { cityFromBaseProperties, countryName, type CityCandidate } from "@/lib/city-selection";
+import { STATUS_COLORS, countryStatus, type Status } from "@/lib/status";
+
+export type VisitedRegionStatus = Exclude<Status, "none">;
+
+/** Fill: exactly the bubble colors, only more see-through. Yellow needs more opacity on cream land. */
+export const REGION_FILL_OPACITY: Record<VisitedRegionStatus, number> = { first: 0.3, second: 0.2, both: 0.55 };
+/** Thin edge around a lit region, in the matching bubble's edge color. */
+export const REGION_LIT_STROKE_COLORS: Record<VisitedRegionStatus, string> = { first: "#3E9C7A", second: "#4A2C21", both: "#E0A92E" };
+export const REGION_LIT_STROKE_OPACITY = 0.5;
+export const REGION_LIT_STROKE_WIDTH = 0.8;
+
+/** Selected region: one step deeper fill and a clearer edge. A region nobody visited uses the neutral pair. */
+export const REGION_SELECTED_FILL_BOOST = 0.18;
+export const REGION_SELECTED_NEUTRAL = { fill: "#8A7A66", opacity: 0.16, stroke: "#8A7A66" };
+export const REGION_SELECTED_STROKE_WIDTH = 2;
+export const REGION_SELECTED_STROKE_OPACITY = 0.9;
+/** The map eases to the selected region and stops zooming in here, so a city-state is not blown up. */
+export const REGION_FIT_MAX_ZOOM = 9;
+
+/** Province / state lines: far lighter and thinner than the base map's country borders. */
+export const REGION_LINE_COLOR = "#B9AA9A";
+export const REGION_LINE_WIDTH = 0.7;
+export const REGION_LINE_DASH = [3, 3];
+/** [zoom, opacity]: nearly invisible at continent level, clear at country level, a little stronger beyond. */
+export const REGION_LINE_OPACITY_STOPS: [number, number][] = [[3.4, 0.15], [4.2, 0.45], [6, 0.6]];
+/**
+ * First zoom at which each size tier's lines are drawn. The data build gives every region a tier `t`:
+ * the first of these zooms where it is about 60 px wide (MIN_PX in scripts/build-admin-regions.sh).
+ * A line shows once the regions on both of its sides have reached their tier.
+ */
+export const REGION_TIER_MIN_ZOOMS = [3, 4, 5, 6, 7, 8, 9];
+
 export const REGION_LABEL_COLOR = "#4A2C21";
-/** Below this zoom the outline is a thin solid line: dashes on ~4,300 shapes at world zoom are costly and noisy. */
-export const REGION_DASH_MIN_ZOOM = 3;
 export const REGION_LABEL_MIN_ZOOM = 4;
-/** Simplified coastlines cut into harbour cities; a city this close to a region still lights it. */
-export const COAST_TOLERANCE_KM = 5;
+/** Fallback only: simplified coastlines cut into harbour cities; a city this close to a region still lights it. */
+export const COAST_TOLERANCE_KM = 8;
+/** How many base-map city names the region panel lists. */
+export const REGION_CITY_LIMIT = 30;
 export const ADMIN_REGIONS_URL = "/admin-regions.topojson";
 
-import booleanPointInPolygon from "@turf/boolean-point-in-polygon";
-import type { Feature, FeatureCollection, MultiPolygon, Point, Polygon, Position } from "geojson";
-import { feature as topoFeature } from "topojson-client";
-import type { Topology } from "topojson-specification";
-import { countryStatus, type Status } from "@/lib/status";
-
-/** e = English name, z = Chinese name, c = ISO country code, w = whole small territory (Admin-0 shape). */
-export type RegionProps = { e: string; z: string; c: string; w?: number };
+/** e = English name, z = Chinese name, c = ISO country code, a = country key, w = whole small territory, t = size tier. */
+export type RegionProps = { e: string; z: string; c: string; a?: string; w?: number; t?: number };
 export type RegionFeature = Feature<Polygon | MultiPolygon, RegionProps> & { id: number };
 type Box = [minLng: number, minLat: number, maxLng: number, maxLat: number];
-export type RegionIndex = { collection: FeatureCollection<Polygon | MultiPolygon, RegionProps>; features: RegionFeature[]; boxes: Box[] };
-export type VisitedRegionStatus = Exclude<Status, "none">;
+export type RegionBorders = FeatureCollection<MultiLineString, { t: number }>;
+export type RegionIndex = { features: RegionFeature[]; boxes: Box[]; borders: RegionBorders };
 
 const polygonsOf = (f: RegionFeature): Position[][][] =>
   f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
@@ -40,20 +66,46 @@ function ringBox(ring: Position[]): Box {
   return box;
 }
 
-export function buildRegionIndex(collection: FeatureCollection<Polygon | MultiPolygon, RegionProps>): RegionIndex {
+function featureBox(f: RegionFeature): Box {
+  const box: Box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const polygon of polygonsOf(f)) {
+    const outer = polygon[0];
+    if (!outer) continue;
+    const b = ringBox(outer);
+    box[0] = Math.min(box[0], b[0]); box[1] = Math.min(box[1], b[1]);
+    box[2] = Math.max(box[2], b[2]); box[3] = Math.max(box[3], b[3]);
+  }
+  return box;
+}
+
+function largestPart(f: RegionFeature): { polygon: Position[][]; box: Box } | null {
+  let best: { polygon: Position[][]; box: Box } | null = null;
+  let area = -1;
+  for (const polygon of polygonsOf(f)) {
+    const outer = polygon[0];
+    if (!outer) continue;
+    const box = ringBox(outer);
+    const a = (box[2] - box[0]) * (box[3] - box[1]);
+    if (a > area) { area = a; best = { polygon, box }; }
+  }
+  return best;
+}
+
+/** Shapes for lookups plus the internal province / state borders, each drawn once and grouped by size tier. */
+export function buildRegionIndex(topology: Topology): RegionIndex {
+  const object = topology.objects["regions"] as GeometryCollection<RegionProps> | undefined;
+  if (!object) throw new Error("region data is malformed");
+  const collection = topoFeature(topology, object) as unknown as FeatureCollection<Polygon | MultiPolygon, RegionProps>;
   const features = collection.features.map((f, i) => Object.assign(f, { id: i + 1 }));
-  const boxes = features.map((f) => {
-    const box: Box = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const polygon of polygonsOf(f)) {
-      const outer = polygon[0];
-      if (!outer) continue;
-      const b = ringBox(outer);
-      box[0] = Math.min(box[0], b[0]); box[1] = Math.min(box[1], b[1]);
-      box[2] = Math.max(box[2], b[2]); box[3] = Math.max(box[3], b[3]);
-    }
-    return box;
+  const propsOf = (g: object) => (g as { properties?: RegionProps }).properties;
+  const borders: RegionBorders = { type: "FeatureCollection", features: [] };
+  REGION_TIER_MIN_ZOOMS.forEach((_, t) => {
+    // Coastlines (a === b) and country borders are left to the base map: no doubled lines.
+    const geometry = mesh(topology, object, (a, b) => a !== b
+      && propsOf(a)?.a === propsOf(b)?.a && Math.max(propsOf(a)?.t ?? 0, propsOf(b)?.t ?? 0) === t);
+    if (geometry.coordinates.length) borders.features.push({ type: "Feature", geometry, properties: { t } });
   });
-  return { collection, features, boxes };
+  return { features, boxes: features.map(featureBox), borders };
 }
 
 let loading: Promise<RegionIndex> | null = null;
@@ -61,10 +113,7 @@ let loading: Promise<RegionIndex> | null = null;
 export function loadAdminRegions(): Promise<RegionIndex> {
   loading ??= fetch(ADMIN_REGIONS_URL).then(async (response) => {
     if (!response.ok) throw new Error("region data failed to load");
-    const topology = (await response.json()) as Topology;
-    const object = topology.objects["regions"];
-    if (!object) throw new Error("region data is malformed");
-    return buildRegionIndex(topoFeature(topology, object) as unknown as FeatureCollection<Polygon | MultiPolygon, RegionProps>);
+    return buildRegionIndex((await response.json()) as Topology);
   }).catch((error: unknown) => { loading = null; throw error; });
   return loading;
 }
@@ -109,6 +158,16 @@ export function regionAt(index: RegionIndex, lat: number, lng: number): RegionFe
   return closest;
 }
 
+/** 0 inside the region, otherwise the distance to its edge. */
+export function kmOutsideRegion(region: RegionFeature, lat: number, lng: number): number {
+  return booleanPointInPolygon([lng, lat], region) ? 0 : kmToRegion(region, lat, lng);
+}
+
+/** Inside the region, or within the coast tolerance of it: simplified borders must not lose a border or harbour city. */
+export function inRegion(region: RegionFeature, lat: number, lng: number): boolean {
+  return kmOutsideRegion(region, lat, lng) <= COAST_TOLERANCE_KM;
+}
+
 /** One status per lit region. Both = each member has a visited city there, not necessarily the same city. */
 export function regionStatuses(index: RegionIndex, cities: { lat: number; lng: number; status: Status }[]): Map<number, VisitedRegionStatus> {
   const byRegion = new Map<number, Status[]>();
@@ -125,27 +184,50 @@ export function regionStatuses(index: RegionIndex, cities: { lat: number; lng: n
   return out;
 }
 
+export type RegionPaint = { fill: string; fillOpacity: number; stroke: string };
+/** Colors of a lit region; `selected` deepens the fill one step. */
+export function regionPaint(status: Status, selected = false): RegionPaint {
+  if (status === "none") {
+    return { fill: REGION_SELECTED_NEUTRAL.fill, fillOpacity: selected ? REGION_SELECTED_NEUTRAL.opacity : 0, stroke: REGION_SELECTED_NEUTRAL.stroke };
+  }
+  return { fill: STATUS_COLORS[status].fill, stroke: REGION_LIT_STROKE_COLORS[status],
+    fillOpacity: Math.min(0.9, REGION_FILL_OPACITY[status] + (selected ? REGION_SELECTED_FILL_BOOST : 0)) };
+}
+
+/** Only the lit shapes, colored: a handful of features instead of feature-state on thousands. */
+export function litRegions(index: RegionIndex, statuses: Map<number, VisitedRegionStatus>, skipId: number | null = null): FeatureCollection<Polygon | MultiPolygon, RegionPaint> {
+  const features: Feature<Polygon | MultiPolygon, RegionPaint>[] = [];
+  for (const [id, status] of statuses) {
+    const f = index.features[id - 1];
+    if (f && id !== skipId) features.push({ type: "Feature", geometry: f.geometry, properties: regionPaint(status) });
+  }
+  return { type: "FeatureCollection", features };
+}
+
 /** Only the interface language; the other one only when that name is missing. */
 export function regionName(props: RegionProps, lang: "en" | "zh"): string {
   return lang === "zh" ? props.z || props.e : props.e || props.z;
 }
 
+/** The country a region belongs to; nothing for a whole-territory shape, which is its own country. */
+export function regionCountryName(props: RegionProps, lang: "en" | "zh"): string | null {
+  if (props.w) return null;
+  return countryName(props.c, lang);
+}
+
+/** West, south, east, north of the region; of its largest piece when islands stretch it across the date line. */
+export function regionBounds(f: RegionFeature): Box {
+  const box = featureBox(f);
+  return box[2] - box[0] > 180 ? largestPart(f)?.box ?? box : box;
+}
+
 /** A point inside the region's largest piece: the middle of its widest stretch at mid-height. */
 export function regionLabelPoint(f: RegionFeature): [number, number] | null {
-  let largest: Position[][] | null = null;
-  let largestBox: Box | null = null;
-  let area = -1;
-  for (const polygon of polygonsOf(f)) {
-    const outer = polygon[0];
-    if (!outer) continue;
-    const b = ringBox(outer);
-    const a = (b[2] - b[0]) * (b[3] - b[1]);
-    if (a > area) { area = a; largest = polygon; largestBox = b; }
-  }
-  if (!largest || !largestBox) return null;
-  const lat = (largestBox[1] + largestBox[3]) / 2;
+  const part = largestPart(f);
+  if (!part) return null;
+  const lat = (part.box[1] + part.box[3]) / 2;
   const crossings: number[] = [];
-  for (const ring of largest) {
+  for (const ring of part.polygon) {
     for (let i = 1; i < ring.length; i++) {
       const a = ring[i - 1], b = ring[i];
       if (!a || !b) continue;
@@ -164,13 +246,34 @@ export function regionLabelPoint(f: RegionFeature): [number, number] | null {
   return best;
 }
 
-export function regionLabels(index: RegionIndex, statuses: Map<number, VisitedRegionStatus>, lang: "en" | "zh"): FeatureCollection<Point, { name: string }> {
+export function regionLabels(index: RegionIndex, ids: Iterable<number>, lang: "en" | "zh"): FeatureCollection<Point, { name: string }> {
   const features: Feature<Point, { name: string }>[] = [];
-  for (const id of statuses.keys()) {
+  for (const id of ids) {
     const f = index.features[id - 1];
     const point = f ? regionLabelPoint(f) : null;
     const name = f ? regionName(f.properties, lang) : "";
     if (point && name) features.push({ type: "Feature", geometry: { type: "Point", coordinates: point }, properties: { name } });
   }
   return { type: "FeatureCollection", features };
+}
+
+export type RegionCity = { key: string; rank: number; candidate: CityCandidate };
+/** Base-map city names inside a region, most important first (the tiles' own rank). No request is made. */
+export function regionCities(region: RegionFeature, labels: { properties: Record<string, unknown>; lat: number; lng: number }[]): RegionCity[] {
+  const seen = new Set<string>();
+  const out: RegionCity[] = [];
+  for (const label of labels) {
+    const place = label.properties["class"];
+    if (place !== "city" && place !== "town") continue;
+    if (!inRegion(region, label.lat, label.lng)) continue;
+    const candidate = cityFromBaseProperties(label.properties, { lat: label.lat, lng: label.lng },
+      /^[A-Z]{2}$/.test(region.properties.c) ? region.properties.c : null);
+    if (!candidate) continue;
+    const key = `${candidate.name}:${label.lat.toFixed(2)}:${label.lng.toFixed(2)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const rank = Number(label.properties["rank"] ?? 99);
+    out.push({ key, candidate, rank: (Number.isFinite(rank) ? rank : 99) + (place === "town" ? 100 : 0) });
+  }
+  return out.sort((a, b) => a.rank - b.rank || a.candidate.name.localeCompare(b.candidate.name)).slice(0, REGION_CITY_LIMIT);
 }

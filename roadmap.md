@@ -29,3 +29,10 @@
 - [x] Add optional lifted-country setting and country-only card
 - [x] Verify add/check-in/cancel/reset flows in a signed-in browser
 - [x] Province / state fill on the travel layer with bundled Natural Earth data, switch and lit-region names
+
+- [ ] Rebuild region data keeping islands; coast tolerance 8 km; coordinate checks (Hong Kong, Macau, Singapore, Honolulu, Malé, Venice, São Paulo)
+- [ ] Size-tiered, zoom-faded province lines; bubble-colored fills with thin edges; hide base province lines
+- [ ] Remove 5 km city tint and the fill switch
+- [ ] Fix zoom stutter (measured at 4x CPU slowdown, desktop and phone)
+- [ ] Region selection with zoom-to-region and a city panel (tile cities + bounded search)
+- [ ] Demo mode at ?demo=states with screenshots at world, continent and country zoom
