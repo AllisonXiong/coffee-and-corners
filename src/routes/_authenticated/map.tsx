@@ -463,6 +463,7 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
           onRegionSelect={selectRegion}
           onRegionCities={onRegionCities}
           onBlankLand={(coordinates) => void onBlankLand(coordinates)}
+          onCityLabel={chooseCity}
           onPlace={onPlace}
           onCenterChange={setMapCenter}
         />

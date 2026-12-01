@@ -10,6 +10,7 @@ import { CAFE_ZOOM_SCALE, CAFE_MARKER_SIZE, CAFE_PIXEL_RATIO, cafeImageKey, cafe
 import { STATUS_COLORS, statusLabel, type Status } from "@/lib/status";
 import { useI18n } from "@/lib/i18n";
 import { checkInExclusion, cityFilter, labelExpression, sparseCityNames, type LabelFeature } from "@/lib/map-labels";
+import { cityFromBaseProperties, type CityCandidate } from "@/lib/city-selection";
 import { REGION_FIT_MAX_ZOOM, REGION_LABEL_COLOR, REGION_LABEL_MIN_ZOOM, REGION_LINE_COLOR, REGION_LINE_DASH,
   REGION_LINE_OPACITY_STOPS, REGION_LINE_WIDTH, REGION_LIT_STROKE_OPACITY, REGION_LIT_STROKE_WIDTH,
   REGION_SELECTED_STROKE_OPACITY, REGION_SELECTED_STROKE_WIDTH, REGION_TIER_MIN_ZOOMS, litRegions, loadAdminRegions,
@@ -48,6 +49,8 @@ type Props = {
   /** Base-map city names inside the selected region, once the map has settled on it. */
   onRegionCities: (regionId: number, cities: RegionCity[]) => void;
   onBlankLand: (coordinates: { lat: number; lng: number }) => void;
+  /** A tap on a base-map city name: that label's own name and coordinates. */
+  onCityLabel: (city: CityCandidate) => void;
   onPlace: (coords: { lat: number; lng: number }) => void;
   onCenterChange?: (coords: { lat: number; lng: number }) => void;
 };
@@ -58,6 +61,8 @@ const US_BOUNDS: [[number, number], [number, number]] = [
   [-66, 50],
 ];
 const LONG_PRESS_MS = 600;
+/** A tap this close to a city name counts as a tap on the name. */
+const LABEL_TAP_PX = 8;
 const CITY_LABEL = "label_city";
 const LABEL_COLLISIONS = "check-in-label-collisions";
 const COUNTRY_HIT = "country-hit";
@@ -338,17 +343,23 @@ export default function WorldMap(props: Props) {
           }
 
           if (propsRef.current.layer === "travel") {
-            // A city name keeps its own behaviour: the nearest city to that label.
-            const label = m.getZoom() >= 4 ? m.queryRenderedFeatures(e.point, { layers: [CITY_LABEL] })
-              .find((feature) => feature.properties["class"] === "city" && pointCoordinates(feature)) : undefined;
+            // A tap on a city name adds that very city; a tap anywhere else selects the region. Never both.
+            const { x, y } = e.point;
+            const index = regionsRef.current;
+            const label = m.getLayer(CITY_LABEL) ? m.queryRenderedFeatures(
+              [[x - LABEL_TAP_PX, y - LABEL_TAP_PX], [x + LABEL_TAP_PX, y + LABEL_TAP_PX]], { layers: [CITY_LABEL] })
+              .find((feature) => pointCoordinates(feature)) : undefined;
             const coordinates = label ? pointCoordinates(label) : null;
             if (label && coordinates) {
               const [lng, lat] = coordinates;
-              propsRef.current.onRegionSelect(null);
-              propsRef.current.onBlankLand({ lat, lng });
+              const code = index ? regionAt(index, lat, lng)?.properties.c ?? "" : "";
+              const city = cityFromBaseProperties(label.properties as Record<string, unknown>, { lat, lng },
+                /^[A-Z]{2}$/.test(code) ? code : null);
+              // A name with no English or Chinese form cannot be shown; only then is the nearest city looked up.
+              if (city) propsRef.current.onCityLabel(city);
+              else { propsRef.current.onRegionSelect(null); propsRef.current.onBlankLand({ lat, lng }); }
               return;
             }
-            const index = regionsRef.current;
             if (!index) {
               // Region shapes still loading: fall back to the nearest city.
               if (m.getZoom() >= 4 && onLand(e.point)) propsRef.current.onBlankLand({ lat: e.lngLat.lat, lng: e.lngLat.lng });
@@ -357,11 +368,6 @@ export default function WorldMap(props: Props) {
             }
             const region = regionAt(index, e.lngLat.lat, e.lngLat.lng);
             if (!region) { clearSelection(); return; }
-            // Inside the region already selected, a tap looks for the nearest city.
-            if (region.id === propsRef.current.selectedRegionId) {
-              propsRef.current.onBlankLand({ lat: e.lngLat.lat, lng: e.lngLat.lng });
-              return;
-            }
             propsRef.current.onSelect(null);
             propsRef.current.onRegionSelect(region);
             return;
@@ -683,7 +689,7 @@ export default function WorldMap(props: Props) {
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || !regions || !map.getSource(REGION_LIT)) return;
-    const statuses = regionStatuses(regions, places.filter((p) => p.kind === "city"));
+    const statuses = regionStatuses(regions, places.filter((p) => p.kind === "city").map((p) => ({ ...p, country_code: p.countryCode })));
     const selected = selectedRegionId === null ? undefined : regions.features[selectedRegionId - 1];
     map.getSource<GeoJSONSource>(REGION_LIT)?.setData(litRegions(regions, statuses, selected?.id ?? null));
     map.getSource<GeoJSONSource>(REGION_LABELS)?.setData(

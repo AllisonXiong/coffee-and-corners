@@ -36,3 +36,4 @@
 - [ ] Fix zoom stutter (measured at 4x CPU slowdown, desktop and phone)
 - [ ] Region selection with zoom-to-region and a city panel (tile cities + bounded search)
 - [ ] Demo mode at ?demo=states with screenshots at world, continent and country zoom
+- [x] Brighter province lines at country zoom; city-name tap adds that city, other taps select the region; border cities matched within their own country (not re-tested at the user's request)

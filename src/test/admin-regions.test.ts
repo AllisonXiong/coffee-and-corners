@@ -91,7 +91,7 @@ describe("province / state fill", () => {
     const tiers = index.borders.features.map((f) => f.properties.t);
     expect(new Set(tiers).size).toBe(tiers.length);
     expect(tiers.every((t) => t >= 0 && t < REGION_TIER_MIN_ZOOMS.length)).toBe(true);
-    expect(REGION_LINE_OPACITY_STOPS).toEqual([[3.4, 0.15], [4.2, 0.45], [6, 0.6]]);
+    expect(REGION_LINE_OPACITY_STOPS).toEqual([[3.4, 0.15], [4.2, 0.58], [6, 0.6]]);
   });
 
   it("names a region in one language, falling back only when it is missing", () => {
@@ -121,9 +121,19 @@ describe("province / state fill", () => {
     expect(inRegion(index, illinois, sanFrancisco.lat, sanFrancisco.lng)).toBe(false);
     // Border cities stay with their own side: El Paso is Texas, Matamoros and Nuevo Laredo across the river are not.
     const texas = named("Texas");
-    expect(inRegion(index, texas, 31.7619, -106.485)).toBe(true);
+    expect(inRegion(index, texas, 31.7619, -106.485, "US")).toBe(true);
     expect(inRegion(index, texas, 25.8690, -97.5027)).toBe(false);
     expect(inRegion(index, texas, 27.4861, -99.5069)).toBe(false);
+  });
+
+  it("matches a border city inside its own country first", () => {
+    expect(regionAt(index, 31.7619, -106.485, "US")?.properties.e).toBe("Texas");
+    expect(regionAt(index, 25.9017, -97.4975, "US")?.properties.e).toBe("Texas");
+    expect(regionAt(index, 25.8690, -97.5027, "MX")?.properties.e).toBe("Tamaulipas");
+    const lit = regionStatuses(index, [{ lat: 31.7619, lng: -106.485, status: "first", country_code: "US" }]);
+    expect([...lit.keys()]).toEqual([named("Texas").id]);
+    // An unknown or mismatched country falls back to every region.
+    expect(regionAt(index, chicago.lat, chicago.lng, "ZZ")?.properties.e).toBe("Illinois");
   });
 
   it("gives a search rectangle around the region", () => {

@@ -28,7 +28,7 @@ export const REGION_LINE_COLOR = "#B9AA9A";
 export const REGION_LINE_WIDTH = 0.7;
 export const REGION_LINE_DASH = [3, 3];
 /** [zoom, opacity]: nearly invisible at continent level, clear at country level, a little stronger beyond. */
-export const REGION_LINE_OPACITY_STOPS: [number, number][] = [[3.4, 0.15], [4.2, 0.45], [6, 0.6]];
+export const REGION_LINE_OPACITY_STOPS: [number, number][] = [[3.4, 0.15], [4.2, 0.58], [6, 0.6]];
 /**
  * First zoom at which each size tier's lines are drawn. The data build gives every region a tier `t`:
  * the first of these zooms where it is about 60 px wide (MIN_PX in scripts/build-admin-regions.sh).
@@ -136,15 +136,14 @@ function kmToRegion(f: RegionFeature, lat: number, lng: number): number {
   return best;
 }
 
-/** The region containing a point: bounding boxes first, exact test second, then the coast tolerance. */
-export function regionAt(index: RegionIndex, lat: number, lng: number): RegionFeature | null {
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+/** Bounding boxes first, exact test second, then the nearest shape within the coast tolerance. `only` keeps one country's shapes. */
+function findRegion(index: RegionIndex, lat: number, lng: number, only: string | null): RegionFeature | null {
   const padLat = COAST_TOLERANCE_KM / 110.57;
   const padLng = COAST_TOLERANCE_KM / (111.32 * Math.max(0.1, Math.cos((lat * Math.PI) / 180)));
   const near: RegionFeature[] = [];
   for (let i = 0; i < index.features.length; i++) {
     const box = index.boxes[i], f = index.features[i];
-    if (!box || !f) continue;
+    if (!box || !f || (only && f.properties.c !== only)) continue;
     if (lng < box[0] - padLng || lng > box[2] + padLng || lat < box[1] - padLat || lat > box[3] + padLat) continue;
     if (lng >= box[0] && lng <= box[2] && lat >= box[1] && lat <= box[3] && booleanPointInPolygon([lng, lat], f)) return f;
     near.push(f);
@@ -158,22 +157,33 @@ export function regionAt(index: RegionIndex, lat: number, lng: number): RegionFe
   return closest;
 }
 
+/**
+ * The region containing a point. When the point's country is known, that country's regions are tried first
+ * (inside, then nearest within the tolerance), so a border city is never handed to the neighbouring country
+ * by the simplified border. Without a country, or when that country has no region there, every region is tried.
+ */
+export function regionAt(index: RegionIndex, lat: number, lng: number, country?: string | null): RegionFeature | null {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const code = country?.trim().toUpperCase();
+  return (code ? findRegion(index, lat, lng, code) : null) ?? findRegion(index, lat, lng, null);
+}
+
 /** 0 inside the region, otherwise the distance to its edge. */
 export function kmOutsideRegion(region: RegionFeature, lat: number, lng: number): number {
   return booleanPointInPolygon([lng, lat], region) ? 0 : kmToRegion(region, lat, lng);
 }
 
 /** The point belongs to this region and to no neighbour: same answer as the fill, so a city across the border is never listed here. */
-export function inRegion(index: RegionIndex, region: RegionFeature, lat: number, lng: number): boolean {
-  return regionAt(index, lat, lng)?.id === region.id;
+export function inRegion(index: RegionIndex, region: RegionFeature, lat: number, lng: number, country?: string | null): boolean {
+  return regionAt(index, lat, lng, country)?.id === region.id;
 }
 
 /** One status per lit region. Both = each member has a visited city there, not necessarily the same city. */
-export function regionStatuses(index: RegionIndex, cities: { lat: number; lng: number; status: Status }[]): Map<number, VisitedRegionStatus> {
+export function regionStatuses(index: RegionIndex, cities: { lat: number; lng: number; status: Status; country_code?: string | null }[]): Map<number, VisitedRegionStatus> {
   const byRegion = new Map<number, Status[]>();
   for (const city of cities) {
     if (city.status === "none") continue;
-    const region = regionAt(index, city.lat, city.lng);
+    const region = regionAt(index, city.lat, city.lng, city.country_code);
     if (region) byRegion.set(region.id, [...(byRegion.get(region.id) ?? []), city.status]);
   }
   const out = new Map<number, VisitedRegionStatus>();

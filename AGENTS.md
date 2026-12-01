@@ -51,7 +51,8 @@ use the editor.
 - Travel base-label/blank-land clicks use Photon reverse geocoding with a bounded deadline and distance filter; Google bilingual enrichment runs only after an explicit add/check-in/backfill action to avoid charges while browsing.
 - Country fill/extrusion is selection-only (feature-state). Visits light Admin-1 regions via `src/lib/admin-regions.ts` (lazy `public/admin-regions.topojson`, point-in-polygon at runtime, feature-state colors; no DB column); rebuild data only with `scripts/build-admin-regions.sh`.
 - Preserve MapLibre's marker classes and animate only inner artwork so DOM city markers remain geographically aligned.
-- City visit shading uses a geodesic city-centre vicinity in `src/lib/city-areas.ts`, not an administrative boundary; this keeps visit tint local without coloring a country.
+- `regionAt` tries the city's own `country_code` first, then all regions: simplified borders must not move a border city abroad.
+- Travel taps are exclusive: a base-map city label hit (8 px) adds that label's city; other land selects the region.
 - City cards keep unsaved date/note drafts until check-in and save existing-visit edits without closing the card, so metadata entry remains possible.
 - City selection adds one same-URL history entry so browser Back cancels selection instead of leaving the map.
 - Google search is authenticated same-origin TanStack POST RPC, not a separately deployed Edge Function; dedicated auth middleware returns safe 401 errors without modifying generated auth modules.
