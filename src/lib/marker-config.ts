@@ -77,7 +77,7 @@ export const CARD_ICON_HEIGHT_PX = 32;
  * 相距多少像素以内的咖啡店合并成一个数字圆圈。
  * 改大更早合并（地图更干净），改小更晚合并（更多单独图标）。
  */
-export const CLUSTER_GROUP_RADIUS_PX = 30;
+export const CLUSTER_GROUP_RADIUS_PX = 35;
 
 /**
  * 数字圆圈的半径（像素）：少于 mediumFrom 家用 small，少于 largeFrom 家用 medium，其余用 large。
