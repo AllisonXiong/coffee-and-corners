@@ -314,7 +314,7 @@ export default function WorldMap(props: Props) {
             data: { type: "FeatureCollection", features: [] },
             cluster: true,
             clusterRadius: CLUSTER_GROUP_RADIUS_PX,
-            clusterMaxZoom: 6,
+            clusterMaxZoom: 8,
             clusterProperties: { visited: ["+", ["case", ["get", "visited"], 1, 0]] },
           });
           m.addLayer({
