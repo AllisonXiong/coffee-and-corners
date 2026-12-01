@@ -33,7 +33,7 @@ import type { RegionCity, RegionFeature } from "@/lib/admin-regions";
 import { DEMO_PARAM, withDemoData } from "@/lib/demo-data";
 import { cityResultCandidate, reverseCity } from "@/lib/city-search";
 import { placesErrorKey, usePlacesApi } from "@/lib/places-client";
-import { countryFromAddress, isBlueBottleName, type GooglePlace } from "@/lib/places-contract";
+import { biasCafeSearch, countryFromAddress, isBlueBottleName, type GooglePlace } from "@/lib/places-contract";
 import { countryCodeAt } from "@/lib/country-boundaries";
 
 const WorldMap = lazy(() => import("@/components/WorldMap"));
@@ -122,7 +122,7 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
   const [liftCountries, setLiftCountries] = useState(false);
   const [cityOpen, setCityOpen] = useState(false);
   const [cafeSearchOpen, setCafeSearchOpen] = useState(false);
-  const [mapCenter, setMapCenter] = useState({ lat: 37, lng: -95 });
+  const [mapCenter, setMapCenter] = useState({ lat: 37, lng: -95, zoom: 3.5 });
   const [placing, setPlacing] = useState(false);
   const [cafeCoords, setCafeCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [supplementOpen, setSupplementOpen] = useState(false);
@@ -615,7 +615,8 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
       </div>
 
       <PlacesSearchDialog open={cityOpen || cafeSearchOpen} type={cityOpen ? "locality" : "cafe"}
-        userId={userId} center={mapCenter}
+        userId={userId} center={{ lat: mapCenter.lat, lng: mapCenter.lng }}
+        bias={cityOpen || biasCafeSearch(countryCodeAt(mapCenter.lat, mapCenter.lng), mapCenter.zoom)}
         onOpenChange={(open) => { if (!open) { setCityOpen(false); setCafeSearchOpen(false); } }}
         onSelect={cityOpen ? addGoogleCity : addGoogleCafe} onManual={saveManualPlace} />
       <AddCafeDialog

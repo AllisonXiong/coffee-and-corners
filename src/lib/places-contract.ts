@@ -68,7 +68,12 @@ export function countryFromAddress(address: string, knownName?: string | null): 
   if (parts.length > 1) return parts.at(-1) ?? "";
   return knownName || (parts[0] ?? "");
 }
-export const isBlueBottleName = (name: string) => /blue\s*bottle/i.test(name);
+export const isBlueBottleName = (name: string) => /blue\s*bottle|ブルーボトル|블루보틀|蓝瓶|藍瓶/i.test(name);
+/** 地图放大到这个级别以上，才算“正在看某个具体地方”，在美国境内也用地图中心作搜索偏置。 */
+export const PLACES_LOCAL_BIAS_MIN_ZOOM = 6;
+/** Café search has no default country: bias to the map centre only when it is abroad or zoomed in on one area. */
+export const biasCafeSearch = (centerCountryCode: string | null, zoom: number) =>
+  (centerCountryCode !== null && centerCountryCode !== "US") || zoom >= PLACES_LOCAL_BIAS_MIN_ZOOM;
 export function placesCacheKey(userId: string, query: PlacesQuery) {
   // Bias is deliberately not a cache dimension: repeated keywords in this session are free.
   // A region limit changes the answer, so it is one.

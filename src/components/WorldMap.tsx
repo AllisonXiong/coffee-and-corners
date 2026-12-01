@@ -82,7 +82,7 @@ type Props = {
   /** A tap on a base-map city name: that label's own name and coordinates. */
   onCityLabel: (city: CityCandidate) => void;
   onPlace: (coords: { lat: number; lng: number }) => void;
-  onCenterChange?: (coords: { lat: number; lng: number }) => void;
+  onCenterChange?: (coords: { lat: number; lng: number; zoom: number }) => void;
 };
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
@@ -254,7 +254,7 @@ export default function WorldMap(props: Props) {
         m.touchZoomRotate.disableRotation();
         const reportCenter = () => {
           const center = m.getCenter();
-          propsRef.current.onCenterChange?.({ lat: center.lat, lng: center.lng });
+          propsRef.current.onCenterChange?.({ lat: center.lat, lng: center.lng, zoom: m.getZoom() });
         };
         m.on("moveend", reportCenter);
         reportCenter();

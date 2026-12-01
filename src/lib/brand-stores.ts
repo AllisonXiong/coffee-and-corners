@@ -24,7 +24,7 @@ export function catalogPlaces(stores: BrandStore[], data: MapData, mapId: string
     if (place?.archived) return [];
     return [{ id: storePlaceId(s.id), map_id: mapId, brand_store_id: s.id,
       name: s.name, address: s.addr, kind: "cafe", brand: s.brand,
-      lat: s.lat, lng: s.lng, country: "United States", country_code: "US",
+      lat: s.lat, lng: s.lng, country: s.country, country_code: s.country_code,
       external_id: null, archived: false, created_by: place?.created_by ?? "",
       name_zh: null, name_en: null, country_zh: null, country_en: null, names_complete: false,
        google_place_id: place?.google_place_id ?? null, maps_url: place?.maps_url ?? null,

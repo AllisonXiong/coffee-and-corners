@@ -3,7 +3,7 @@ import { catalogPlaces, catalogVisits, needsVerification, storePlaceId, validSto
 import type { MapData, Place } from "@/lib/map-data";
 import { countStatuses, placeStatus } from "@/lib/status";
 
-const store: BrandStore = { id: "sf-ferry-building", brand: "blue_bottle", name: "Ferry Building", addr: "1 Ferry Building, Shop 7, San Francisco, CA", region: "sf", lat: 37.7956, lng: -122.3937, confidence: "C_unverified_may_be_closed", coord_quality: "estimated" };
+const store: BrandStore = { id: "sf-ferry-building", brand: "blue_bottle", name: "Ferry Building", addr: "1 Ferry Building, Shop 7, San Francisco, CA", region: "sf", lat: 37.7956, lng: -122.3937, confidence: "C_unverified_may_be_closed", coord_quality: "estimated", country_code: "US", country: "United States" };
 const secondStore: BrandStore = { ...store, id: "sf-mint-plaza", name: "Mint Plaza", confidence: "B_official_blog_list" };
 function linked(archived = false): Place { return { id: "place-1", map_id: "map-1", brand_store_id: store.id, kind: "cafe", brand: "blue_bottle", name: store.name, address: store.addr, lat: store.lat, lng: store.lng, archived, country: "United States", country_code: "US", country_en: null, country_zh: null, name_en: null, name_zh: null, names_complete: false, external_id: null, google_place_id: null, maps_url: null, confidence: null, created_at: "2026-11-30", created_by: "owner" }; }
 

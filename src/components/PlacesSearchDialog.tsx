@@ -11,9 +11,9 @@ import { placesErrorKey, usePlacesApi } from "@/lib/places-client";
 import { isBlueBottleName, placesCacheKey, PLACES_DEBOUNCE_MS, PLACES_MIN_QUERY_LENGTH, type GooglePlace, type PlacesQuery } from "@/lib/places-contract";
 import type { NewPlace } from "@/lib/map-data";
 
-export function PlacesSearchDialog({ open, onOpenChange, type, center, userId, onSelect, onManual }: {
+export function PlacesSearchDialog({ open, onOpenChange, type, center, bias, userId, onSelect, onManual }: {
   open: boolean; onOpenChange: (open: boolean) => void; type: "cafe" | "locality";
-  center: { lat: number; lng: number }; userId: string;
+  center: { lat: number; lng: number }; bias: boolean; userId: string;
   onSelect: (place: GooglePlace) => Promise<void>; onManual: (place: NewPlace) => Promise<void>;
 }) {
   const { t, lang } = useI18n();
@@ -40,7 +40,7 @@ export function PlacesSearchDialog({ open, onOpenChange, type, center, userId, o
     }
   }, [open]);
 
-  const input: PlacesQuery = { query, type, lang: lang === "zh" ? "zh-CN" : "en", ...center };
+  const input: PlacesQuery = { query, type, lang: lang === "zh" ? "zh-CN" : "en", ...(bias ? center : {}) };
   const results = useQuery({
     queryKey: ["places-dialog", ...placesCacheKey(userId, input)],
     queryFn: () => api.search(input), enabled: open && !manual && query.length >= PLACES_MIN_QUERY_LENGTH,

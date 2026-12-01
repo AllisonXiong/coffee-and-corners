@@ -20,17 +20,22 @@ export type Database = {
           brand: string
           confidence: string
           coord_quality: string
+          country: string
+          country_code: string
           id: string
           lat: number
           lng: number
           name: string
           region: string
         }
+        ComputedFields: never
         Insert: {
           addr: string
           brand?: string
           confidence: string
           coord_quality: string
+          country?: string
+          country_code?: string
           id: string
           lat: number
           lng: number
@@ -42,6 +47,8 @@ export type Database = {
           brand?: string
           confidence?: string
           coord_quality?: string
+          country?: string
+          country_code?: string
           id?: string
           lat?: number
           lng?: number
@@ -59,6 +66,7 @@ export type Database = {
           slot: number
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -92,6 +100,7 @@ export type Database = {
           id: string
           invite_code: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -132,6 +141,7 @@ export type Database = {
           name_zh: string | null
           names_complete: boolean
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           archived?: boolean
@@ -204,6 +214,7 @@ export type Database = {
           requests: string[]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           requests?: string[]
           user_id: string
@@ -225,6 +236,7 @@ export type Database = {
           visited: boolean
           visited_on: string | null
         }
+        ComputedFields: never
         Insert: {
           id?: string
           map_id: string
@@ -260,7 +272,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      consume_places_search_request: { Args: never; Returns: boolean }
+      consume_places_search_request: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       create_map: { Args: { _letter: string }; Returns: string }
       ensure_brand_store_place: {
         Args: { _map_id: string; _store_id: string }

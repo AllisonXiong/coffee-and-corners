@@ -1,3 +1,5 @@
 - Region line tiers are derived at load from the data's per-region `m` (1-px zoom, written by `scripts/region-line-zoom.py`) plus `REGION_LINE_MIN_SCREEN_PX` (`regionLineTier` in `admin-regions.ts`): the threshold can change without rebuilding the data.
 - Café markers are centre-anchored; all sizes live in `src/lib/marker-config.ts`; zoom/selection change only `icon-size` or the inner picture's width/height, never the marker root.
 - Blue Bottle status is the liquid level, the bottle path painted to the surface (no clip-path); `cafeIcon` in `src/lib/marker-art.ts` is the one icon source for map and cards.
+- Café search bias is decided only by `biasCafeSearch` in `places-contract.ts` (abroad or zoomed in → map centre, otherwise none): no default country, so foreign stores are findable.
+- `brand_stores` carries each store's `country`/`country_code`; catalog coordinates for non-US stores come from Google Places matches on name + address, and unmatched stores are left out rather than guessed.

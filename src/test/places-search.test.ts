@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  BACKFILL_ROW_LIMIT, countryFromAddress, isBlueBottleName, placesCacheKey, placesQuerySchema,
+  BACKFILL_ROW_LIMIT, biasCafeSearch, countryFromAddress, isBlueBottleName, placesCacheKey, placesQuerySchema,
   PLACES_DEBOUNCE_MS, PLACES_MIN_QUERY_LENGTH, PLACES_FIELD_MASK, placesSearchBody,
 } from "@/lib/places-contract";
 import { countryCodeAt } from "@/lib/country-boundaries";
@@ -101,4 +101,20 @@ describe("Google Places search contract", () => {
     expect(await enrichGoogleCity({ name: "Seattle", lat: input.lat, lng: input.lng }, "test-only-credential")).toEqual({ ok: false, error: "unavailable" });
   });
   it("caps a backfill batch at 20 rows", () => { expect(BACKFILL_ROW_LIMIT).toBe(20); });
+});
+
+describe("café search location bias", () => {
+  it("does not lean towards the United States in the default country-wide view", () => {
+    expect(biasCafeSearch("US", 3.5)).toBe(false);
+  });
+  it("uses the map centre when the view is abroad", () => {
+    expect(biasCafeSearch("JP", 4)).toBe(true);
+  });
+  it("uses the map centre when zoomed in on one area at home", () => {
+    expect(biasCafeSearch("US", 11)).toBe(true);
+  });
+  it("recognises Blue Bottle names in local scripts", () => {
+    expect(isBlueBottleName("ブルーボトルコーヒー 銀座カフェ")).toBe(true);
+    expect(isBlueBottleName("블루보틀 성수 카페")).toBe(true);
+  });
 });

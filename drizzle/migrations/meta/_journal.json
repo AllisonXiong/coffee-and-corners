@@ -43,6 +43,13 @@
       "when": 1796061727758,
       "tag": "0005_places_search_rate_counter",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796163622801,
+      "tag": "0006_brand_stores_country",
+      "breakpoints": true
     }
   ]
 }
