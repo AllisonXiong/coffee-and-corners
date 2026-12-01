@@ -8,11 +8,12 @@
 - [x] Sparse single-language base labels, zoom tiers and check-in label priority
 - [x] Persist global language in localStorage and user profile (English default)
 - [x] Verify map language switching, zoom tiers and saved preference
-- [ ] Google Places café/city search with debounce, session cache and manual fallback
-- [ ] Persist Google IDs/links and map-owned Blue Bottle matching/additions
-- [ ] Bilingual city enrichment, local country lookup and member-only backfill
-- [ ] Per-user 20/minute search limit using confirmed database counters
-- [ ] Verify authenticated Google search, saving, backfill and failure handling
+- [x] Google Places café/city search with debounce, session cache and manual fallback
+- [x] Persist Google IDs/links and map-owned Blue Bottle matching/additions
+- [x] Bilingual city enrichment, local country lookup and member-only backfill
+- [x] Per-user 20/minute search limit using confirmed database counters
+- [x] Verify authenticated Google search, saving, dedupe, limit and signed-out refusal
+- [ ] Run "Complete city names" on the real map (waiting on: user, it rewrites their saved city names and uses Google quota)
 - [x] Blue Bottle store list preloaded on the coffee layer
 - [x] Blue Bottle bottle mark (no wordmark) on café markers
 - [x] Import uploaded Blue Bottle seed into global read-only brand stores

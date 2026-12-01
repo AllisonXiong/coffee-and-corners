@@ -42,8 +42,11 @@ export function placesSearchBody(input: PlacesQuery, includeType = true) {
   };
 }
 
-export function countryFromAddress(address: string): string {
-  return address.split(/[,，]/u).at(-1)?.trim() ?? "";
+/** Last address segment; unseparated addresses (common in Chinese) fall back to the known country name. */
+export function countryFromAddress(address: string, knownName?: string | null): string {
+  const parts = address.split(/[,，、]/u).map((part) => part.trim()).filter(Boolean);
+  if (parts.length > 1) return parts.at(-1) ?? "";
+  return knownName || (parts[0] ?? "");
 }
 export const isBlueBottleName = (name: string) => /blue\s*bottle/i.test(name);
 export function placesCacheKey(userId: string, query: PlacesQuery) {

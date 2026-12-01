@@ -66,6 +66,7 @@ describe("Google Places search contract", () => {
   it("extracts country from the last address segment", () => {
     expect(countryFromAddress("Seattle, WA, United States")).toBe("United States");
     expect(countryFromAddress("西雅图，华盛顿州，美国")).toBe("美国");
+    expect(countryFromAddress("加拿大安大略省渥太华", "加拿大")).toBe("加拿大");
   });
   it("determines country codes locally and returns null offshore", () => {
     expect(countryCodeAt(47.61, -122.33)).toBe("US");

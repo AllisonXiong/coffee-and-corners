@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import type { Database } from "@/integrations/supabase/types";
-import { distanceKm } from "@/lib/city-selection";
+import { countryName, distanceKm } from "@/lib/city-selection";
 import { countryCodeAt } from "@/lib/country-boundaries";
 import {
   countryFromAddress, placesSearchBody, PLACES_FIELD_MASK, PLACES_RESULT_LIMIT,
@@ -78,9 +78,11 @@ export async function enrichGoogleCity(input: EnrichCityInput, key: string): Pro
     : en.results.filter((p) => distanceKm(input, p) <= 30).sort((a, b) => distanceKm(input, a) - distanceKm(input, b))[0];
   const chinese = zh.results.find((p) => p.place_id === english?.place_id);
   if (!english || !chinese || distanceKm(input, english) > 30) return { ok: false, error: "unavailable" };
-  const countryEn = countryFromAddress(english.address); const countryZh = countryFromAddress(chinese.address);
+  const code = countryCodeAt(input.lat, input.lng);
+  const countryEn = countryFromAddress(english.address, countryName(code, "en"));
+  const countryZh = countryFromAddress(chinese.address, countryName(code, "zh"));
   if (!countryEn || !countryZh) return { ok: false, error: "unavailable" };
   return { ok: true, fields: { name_en: english.name, name_zh: chinese.name,
-    country_en: countryEn, country_zh: countryZh, country_code: countryCodeAt(input.lat, input.lng),
+    country_en: countryEn, country_zh: countryZh, country_code: code,
     google_place_id: english.place_id, maps_url: english.maps_url, names_complete: true } };
 }
