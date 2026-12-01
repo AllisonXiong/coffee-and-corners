@@ -38,3 +38,13 @@ describe("country color", () => {
     expect(countryStatus(["none"])).toBe("none");
   });
 });
+
+describe("café check-in counts", () => {
+  it("counts only-first, only-second and both separately, ignoring unvisited", async () => {
+    const { countStatuses } = await import("@/lib/status");
+    const counts = countStatuses(["first", "first", "second", "both", "none", "none", "both", "both"]);
+    expect(counts.first).toBe(2);
+    expect(counts.second).toBe(1);
+    expect(counts.both).toBe(3);
+  });
+});

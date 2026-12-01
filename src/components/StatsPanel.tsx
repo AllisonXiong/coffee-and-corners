@@ -56,6 +56,7 @@ export function StatsPanel({
   members,
   userId,
   blueBottle,
+  cafeVisits,
   otherCafes,
   cities,
   countries,
@@ -68,6 +69,7 @@ export function StatsPanel({
   members: Member[];
   userId: string;
   blueBottle: Counts;
+  cafeVisits: Counts;
   otherCafes: number;
   cities: Counts;
   countries: number;
@@ -122,6 +124,9 @@ export function StatsPanel({
               <Button variant="plain" size="plain" className="ml-1 inline-flex align-middle" aria-label={t("supplementBlueBottle")} title={t("supplementBlueBottle")} onClick={onSupplement}><Plus className="h-4 w-4" /></Button>
             </p>
             <p className="text-[10px] text-muted-foreground">{t("storeListHint")}</p>
+            <p className="whitespace-nowrap" data-testid="cafe-check-ins">
+              {t("cafeCheckIns")}: <StatusCounts counts={cafeVisits} first={firstLetter} second={secondLetter} />
+            </p>
             <p className="text-muted-foreground">
               {t("otherCafes")} {otherCafes}
             </p>

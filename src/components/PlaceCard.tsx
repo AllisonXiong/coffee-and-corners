@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { useI18n } from "@/lib/i18n";
 import type { Member, Visit, VisitPatch } from "@/lib/map-data";
-import { cafeIconSvg, marshmallowSvg, svgUrl } from "@/lib/marker-art";
+import { cafeIconSvg, svgUrl } from "@/lib/marker-art";
 import { placeStatus } from "@/lib/status";
 import { needsVerification, type DisplayPlace } from "@/lib/brand-stores";
 import { countryName } from "@/lib/city-selection";
@@ -76,9 +76,6 @@ export function PlaceCard({
               alt=""
               className="h-8 w-8"
             />
-            {status === "both" && (
-              <img src={svgUrl(marshmallowSvg)} alt="" className="absolute -top-1.5 -right-1.5 h-6 w-6" />
-            )}
           </span>
         ) : (
           <span className="mt-0.5 flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-secondary text-2xl">

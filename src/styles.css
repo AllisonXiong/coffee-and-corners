@@ -95,6 +95,7 @@
   --map-city-label: #6B5B4A;
   --map-label-halo: #FFF9F0;
   --shadow-selected-marker: 0 5px 4px oklch(0.378 0.07 68.3 / 0.4);
+  --glow-selected-marker: drop-shadow(0 0 2px oklch(1 0 0)) drop-shadow(0 0 5px oklch(0.84 0.15 85 / 0.95));
   --card: oklch(0.995 0.008 80);
   --card-foreground: oklch(0.328 0.049 40.9);
   --popover: oklch(0.995 0.008 80);
@@ -237,13 +238,14 @@
   box-shadow: 0 0 0 3px oklch(0.984 0.014 78.3 / 0.65);
 }
 
-.cafe-selection { width: 64px; height: 84px; border: 0; background: transparent; cursor: pointer; z-index: 3; }
-.cafe-selection-art { width: 64px; height: 84px; transform: translateY(-6px) scale(1.1); filter: drop-shadow(var(--shadow-selected-marker)); }
+/* The root carries no transform of ours: MapLibre positions it, the artwork inside does the rest. */
+.cafe-selection { width: 36px; height: 36px; padding: 0; border: 0; background: transparent; cursor: pointer; z-index: 3; }
+.cafe-selection-art { display: block; transform: scale(calc(var(--cafe-scale, 1) * 1.15)); filter: var(--glow-selected-marker); }
 .cafe-bounce { animation: cafe-check-in 450ms ease-out; }
 @keyframes cafe-check-in {
-  0%, 100% { transform: translateY(-6px) scale(1.1); }
-  40% { transform: translateY(-14px) scale(1.25); }
-  70% { transform: translateY(-3px) scale(1.06); }
+  0%, 100% { transform: scale(calc(var(--cafe-scale, 1) * 1.15)); }
+  40% { transform: scale(calc(var(--cafe-scale, 1) * 1.32)); }
+  70% { transform: scale(calc(var(--cafe-scale, 1) * 1.08)); }
 }
 .city-pin {
   padding: 0;

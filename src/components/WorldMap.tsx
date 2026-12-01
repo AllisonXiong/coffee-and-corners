@@ -6,7 +6,7 @@ import { House, Minus, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { CAFE_ICON_OFFSET, cafeImageKey, drawCafeMarker, type Brand } from "@/lib/marker-art";
+import { CAFE_ZOOM_SCALE, CAFE_MARKER_SIZE, CAFE_PIXEL_RATIO, cafeImageKey, cafeMarkerScale, drawCafeMarker, type Brand } from "@/lib/marker-art";
 import { STATUS_COLORS, statusLabel, type Status } from "@/lib/status";
 import { useI18n } from "@/lib/i18n";
 import { checkInExclusion, cityFilter, labelExpression, sparseCityNames, type LabelFeature } from "@/lib/map-labels";
@@ -218,7 +218,7 @@ export default function WorldMap(props: Props) {
             type: "geojson",
             data: { type: "FeatureCollection", features: [] },
             cluster: true,
-            clusterRadius: 48,
+            clusterRadius: 40, // roughly one bubble wide: group only what would overlap
             clusterMaxZoom: 12,
             clusterProperties: { visited: ["+", ["case", ["get", "visited"], 1, 0]] },
           });
@@ -231,7 +231,7 @@ export default function WorldMap(props: Props) {
               "circle-color": "#FFF4E6",
               "circle-stroke-color": "#4A2C21",
               "circle-stroke-width": 2.5,
-              "circle-radius": ["step", ["get", "point_count"], 22, 10, 27, 50, 33],
+              "circle-radius": ["step", ["get", "point_count"], 18, 10, 20, 50, 23],
             },
           });
           m.addLayer({
@@ -252,7 +252,9 @@ export default function WorldMap(props: Props) {
             type: "symbol",
             source: "cafes",
             filter: ["!", ["has", "point_count"]],
-            layout: { "icon-image": ["get", "icon"], "icon-offset": CAFE_ICON_OFFSET, "icon-allow-overlap": true },
+            // Anchored at the picture's centre; only icon-size changes with zoom.
+            layout: { "icon-image": ["get", "icon"], "icon-anchor": "center", 
+              "icon-size": ["interpolate", ["linear"], ["zoom"], CAFE_ZOOM_SCALE.fromZoom, CAFE_ZOOM_SCALE.from, CAFE_ZOOM_SCALE.toZoom, CAFE_ZOOM_SCALE.to], "icon-allow-overlap": true },
           });
           m.addSource(LABEL_COLLISIONS, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
           // DOM pins stay visible above the canvas. This topmost symbol layer
@@ -436,15 +438,12 @@ export default function WorldMap(props: Props) {
     if (!ready || !map) return;
     let cancelled = false;
     const cafes = places.filter((p) => p.kind === "cafe");
-    const keyed = cafes.map((p) => {
-      const label = statusLabel(p.status, firstLetter, secondLetter);
-      return { place: p, label, key: cafeImageKey(p.brand, p.status, label) };
-    });
+    const keyed = cafes.map((p) => ({ place: p, key: cafeImageKey(p.brand, p.status) }));
     const missing = new Map(keyed.filter((k) => !map.hasImage(k.key)).map((k) => [k.key, k]));
     void Promise.all(
-      [...missing.values()].map(async ({ place, label, key }) => {
-        const image = await drawCafeMarker(place.brand, place.status, label);
-        if (!cancelled && !map.hasImage(key)) map.addImage(key, image, { pixelRatio: 2 });
+      [...missing.values()].map(async ({ place, key }) => {
+        const image = await drawCafeMarker(place.brand, place.status);
+        if (!cancelled && !map.hasImage(key)) map.addImage(key, image, { pixelRatio: CAFE_PIXEL_RATIO });
       }),
     ).then(() => {
       if (cancelled) return;
@@ -458,10 +457,10 @@ export default function WorldMap(props: Props) {
       });
     });
     return () => { cancelled = true; };
-  }, [ready, places, firstLetter, secondLetter]);
+  }, [ready, places]);
 
-  // The selected café floats independently of clusters; only its inner artwork
-  // is transformed, leaving MapLibre's positioning transform untouched.
+  // The selected café is drawn apart from clusters, centred on its coordinates. Only the
+  // inner artwork is scaled or lit; the root keeps MapLibre's positioning untouched.
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
@@ -479,7 +478,8 @@ export default function WorldMap(props: Props) {
     const previous = lastSelectedStatusRef.current;
     const bounce = previous?.id === cafe.id && previous.status !== cafe.status;
     lastSelectedStatusRef.current = { id: cafe.id, status: cafe.status };
-    void drawCafeMarker(cafe.brand, cafe.status, statusLabel(cafe.status, firstLetter, secondLetter)).then((image) => {
+    let stopZoom = () => {};
+    void drawCafeMarker(cafe.brand, cafe.status).then((image) => {
       if (cancelled) return;
       const el = document.createElement("button");
       el.type = "button";
@@ -491,13 +491,20 @@ export default function WorldMap(props: Props) {
       artwork.width = image.width;
       artwork.height = image.height;
       artwork.className = `cafe-selection-art${bounce ? " cafe-bounce" : ""}`;
+      artwork.style.width = `${CAFE_MARKER_SIZE}px`;
+      artwork.style.height = `${CAFE_MARKER_SIZE}px`;
       artwork.getContext("2d")?.putImageData(image, 0, 0);
       el.append(artwork);
-      selectedMarkerRef.current = new maplibregl.Marker({ element: el, offset: CAFE_ICON_OFFSET })
+      // The zoom scale reaches the artwork through a CSS variable, not a root transform.
+      const applyZoom = () => el.style.setProperty("--cafe-scale", cafeMarkerScale(map.getZoom()).toFixed(3));
+      applyZoom();
+      map.on("zoom", applyZoom);
+      stopZoom = () => map.off("zoom", applyZoom);
+      selectedMarkerRef.current = new maplibregl.Marker({ element: el, anchor: "center" })
         .setLngLat([cafe.lng, cafe.lat]).addTo(map);
     }).catch((error: unknown) => console.error(error));
-    return () => { cancelled = true; selectedMarkerRef.current?.remove(); selectedMarkerRef.current = null; };
-  }, [ready, layer, places, selectedId, firstLetter, secondLetter]);
+    return () => { cancelled = true; stopZoom(); selectedMarkerRef.current?.remove(); selectedMarkerRef.current = null; };
+  }, [ready, layer, places, selectedId]);
 
   // City pins and selected-city artwork. Country tint is selection-only, never visit-based.
   useEffect(() => {

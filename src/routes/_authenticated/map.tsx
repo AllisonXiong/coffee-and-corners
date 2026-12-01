@@ -188,6 +188,8 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
     }
     return {
       blueBottle: countStatuses(cafes.filter((p) => p.brand === "blue_bottle").map((p) => p.status)),
+      // Every café on this map that is not archived, Blue Bottle included.
+      cafeVisits: countStatuses(cafes.map((p) => p.status)),
       otherCafes: cafes.filter((p) => p.brand === "other").length,
       cities: countStatuses(cities.map((p) => p.status)),
       countries: [...byCountry.values()].filter((s) => countryStatus(s) !== "none").length,
@@ -478,6 +480,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
             members={members}
             userId={userId}
             blueBottle={stats.blueBottle}
+            cafeVisits={stats.cafeVisits}
             otherCafes={stats.otherCafes}
             cities={stats.cities}
             countries={stats.countries}
