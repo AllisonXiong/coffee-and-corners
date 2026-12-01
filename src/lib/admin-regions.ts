@@ -23,12 +23,14 @@ export const REGION_SELECTED_STROKE_OPACITY = 0.9;
 /** The map eases to the selected region and stops zooming in here, so a city-state is not blown up. */
 export const REGION_FIT_MAX_ZOOM = 9;
 
-/** Province / state lines: far lighter and thinner than the base map's country borders. */
-export const REGION_LINE_COLOR = "#B9AA9A";
-export const REGION_LINE_WIDTH = 0.7;
+/** 默认省/州虚线颜色：中等浅褐色，比原来更清楚；国境线不受影响。 */
+export const REGION_LINE_COLOR = "#BBA68E";
+/** [缩放级别, 线宽像素]：国家全景约 1px，zoom 6 起封顶 1.3px；数值越大越粗。 */
+export const REGION_LINE_WIDTH_STOPS: [number, number][] = [[3.4, 1], [4.2, 1], [6, 1.3]];
+/** [实线长度, 空隙长度]，单位为线宽倍数：3/3 保持清楚、疏密适中的虚线。 */
 export const REGION_LINE_DASH = [3, 3];
-/** [zoom, opacity]: nearly invisible at continent level, clear at country level, a little stronger beyond. */
-export const REGION_LINE_OPACITY_STOPS: [number, number][] = [[3.4, 0.15], [4.2, 0.58], [6, 0.6]];
+/** [缩放级别, 不透明度]：大陆视角几乎不可见，国家视角清晰，zoom 6 起封顶；中间线性插值。 */
+export const REGION_LINE_OPACITY_STOPS: [number, number][] = [[3.4, 0.15], [4.2, 0.75], [6, 0.9]];
 /**
  * First zoom at which each size tier's lines are drawn. The data build gives every region a tier `t`:
  * the first of these zooms where it is about 60 px wide (MIN_PX in scripts/build-admin-regions.sh).

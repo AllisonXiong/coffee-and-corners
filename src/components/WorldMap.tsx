@@ -13,7 +13,7 @@ import { useI18n } from "@/lib/i18n";
 import { checkInExclusion, cityFilter, labelExpression, sparseCityNames, type LabelFeature } from "@/lib/map-labels";
 import { cityFromBaseProperties, type CityCandidate } from "@/lib/city-selection";
 import { REGION_FIT_MAX_ZOOM, REGION_LABEL_COLOR, REGION_LABEL_MIN_ZOOM, REGION_LINE_COLOR, REGION_LINE_DASH,
-  REGION_LINE_OPACITY_STOPS, REGION_LINE_WIDTH, REGION_LIT_STROKE_OPACITY, REGION_LIT_STROKE_WIDTH,
+  REGION_LINE_OPACITY_STOPS, REGION_LINE_WIDTH_STOPS, REGION_LIT_STROKE_OPACITY, REGION_LIT_STROKE_WIDTH,
   REGION_SELECTED_STROKE_OPACITY, REGION_SELECTED_STROKE_WIDTH, REGION_TIER_MIN_ZOOMS, litRegions, loadAdminRegions,
   regionAt, regionBounds, regionCities, regionLabels, regionPaint, regionStatuses,
   type RegionCity, type RegionFeature, type RegionIndex } from "@/lib/admin-regions";
@@ -679,7 +679,8 @@ export default function WorldMap(props: Props) {
       // One thin dashed line layer per size tier: small regions' borders join in only when zoomed in.
       REGION_TIER_MIN_ZOOMS.forEach((minzoom, t) => {
         map.addLayer({ id: `region-line-${t}`, type: "line", source: REGION_BORDERS, minzoom, filter: ["==", ["get", "t"], t],
-          paint: { "line-color": REGION_LINE_COLOR, "line-width": REGION_LINE_WIDTH, "line-dasharray": REGION_LINE_DASH,
+          paint: { "line-color": REGION_LINE_COLOR,
+            "line-width": ["interpolate", ["linear"], ["zoom"], ...REGION_LINE_WIDTH_STOPS.flat()], "line-dasharray": REGION_LINE_DASH,
             "line-opacity": ["interpolate", ["linear"], ["zoom"], ...REGION_LINE_OPACITY_STOPS.flat()] } }, aboveLand);
       });
       map.addLayer({ id: REGION_EXTRUSION, type: "fill-extrusion", source: REGION_SELECTED, layout: { visibility: "none" },
