@@ -4,6 +4,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -13,7 +14,8 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { I18nProvider } from "../lib/i18n";
+import { I18nProvider, useI18n } from "../lib/i18n";
+import { APP_DESCRIPTION, APP_DESCRIPTION_ZH, APP_NAME, APP_TAGLINE, APP_TAGLINE_ZH } from "../lib/brand";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 
 function NotFoundComponent() {
@@ -84,10 +86,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Our Map" },
-      { name: "description", content: "A shared check-in map for two: cafés and cities you've each been to." },
-      { property: "og:title", content: "Our Map" },
-      { property: "og:description", content: "A shared check-in map for two: cafés and cities you've each been to." },
+      { title: APP_NAME },
+      { name: "description", content: APP_DESCRIPTION },
+      { property: "og:title", content: APP_NAME },
+      { property: "og:description", content: APP_DESCRIPTION },
+      { property: "og:site_name", content: APP_NAME },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -146,10 +149,28 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
+        <LocalizedBrandMetadata />
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
         <Toaster position="top-center" />
       </I18nProvider>
     </QueryClientProvider>
   );
+}
+
+// Route heads provide the initial metadata; apply the chosen language after hydration.
+function LocalizedBrandMetadata() {
+  const { lang } = useI18n();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  useEffect(() => {
+    const description = lang === "zh" ? APP_DESCRIPTION_ZH : APP_DESCRIPTION;
+    const tagline = lang === "zh" ? APP_TAGLINE_ZH : APP_TAGLINE;
+    document.querySelector('meta[name="description"]')?.setAttribute("content", description);
+    document.querySelector('meta[property="og:description"]')?.setAttribute("content", description);
+    document.title = document.title.replace(APP_TAGLINE_ZH, tagline).replace(APP_TAGLINE, tagline);
+    const ogTitle = document.querySelector('meta[property="og:title"]');
+    const currentTitle = ogTitle?.getAttribute("content");
+    if (currentTitle) ogTitle?.setAttribute("content", currentTitle.replace(APP_TAGLINE_ZH, tagline).replace(APP_TAGLINE, tagline));
+  }, [lang, pathname]);
+  return null;
 }

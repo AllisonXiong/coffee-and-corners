@@ -2,12 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import type { User } from "@supabase/supabase-js";
+import { APP_NAME, APP_TAGLINE, APP_TAGLINE_ZH } from "@/lib/brand";
 
 export type Lang = "en" | "zh";
 
 const en = {
-  appName: "Our Map",
-  tagline: "A little map of everywhere we've been",
+  appName: APP_NAME,
+  tagline: APP_TAGLINE,
   coffee: "Coffee",
   travel: "Travel",
   add: "Add",
@@ -125,8 +126,8 @@ const en = {
 type Key = keyof typeof en;
 
 const zh: Record<Key, string> = {
-  appName: "我们的地图",
-  tagline: "记录我们去过的每一个地方",
+  appName: APP_NAME,
+  tagline: APP_TAGLINE_ZH,
   coffee: "咖啡",
   travel: "旅行",
   add: "添加",

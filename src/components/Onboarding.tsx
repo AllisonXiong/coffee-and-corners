@@ -41,7 +41,9 @@ export function Onboarding({ userId }: { userId: string }) {
     <main className="paper-dots flex min-h-screen items-center justify-center bg-background p-4">
       <div className="relative w-full max-w-md rounded-3xl border-2 border-dashed border-border bg-card p-8 shadow-soft">
         <span className="washi" aria-hidden />
-        <h1 className="text-center font-display text-3xl font-semibold">{t("startTitle")}</h1>
+        <h1 className="text-center font-display text-3xl font-semibold">{t("appName")}</h1>
+        <p className="mt-1 text-center text-sm text-muted-foreground">{t("tagline")}</p>
+        <h2 className="mt-6 text-center font-display text-xl font-semibold">{t("startTitle")}</h2>
         <p className="mt-2 text-center text-sm text-muted-foreground">{t("startBody")}</p>
 
         <div className="mt-6 grid grid-cols-2 gap-1 rounded-full bg-secondary p-1 text-sm font-semibold">

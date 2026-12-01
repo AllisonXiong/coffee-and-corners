@@ -7,14 +7,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { useI18n } from "@/lib/i18n";
+import { APP_DESCRIPTION, APP_NAME } from "@/lib/brand";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Sign in · Our Map" },
-      { name: "description", content: "Sign in with a magic link to open the map you share." },
-      { property: "og:title", content: "Sign in · Our Map" },
-      { property: "og:description", content: "Sign in with a magic link to open the map you share." },
+      { title: `Sign in · ${APP_NAME}` },
+      { name: "description", content: APP_DESCRIPTION },
+      { property: "og:title", content: `Sign in · ${APP_NAME}` },
+      { property: "og:description", content: APP_DESCRIPTION },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],

@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Centralize the bilingual app name, tagline and descriptions; update login, shared-map and invitation headings without changing features
+
 - [x] Fix travel marker geographic alignment and selected names, including legacy city names
 - [x] Persist city-local visit tint without national coloring
 - [x] Enable city date/note entry before check-in and editing afterwards
