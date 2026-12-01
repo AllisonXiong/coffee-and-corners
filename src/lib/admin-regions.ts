@@ -32,9 +32,15 @@ export const REGION_LINE_DASH = [3, 3];
 /** [缩放级别, 不透明度]：大陆视角几乎不可见，国家视角清晰，zoom 6 起封顶；中间线性插值。 */
 export const REGION_LINE_OPACITY_STOPS: [number, number][] = [[3.4, 0.15], [4.2, 0.75], [6, 0.9]];
 /**
- * First zoom at which each size tier's lines are drawn. The data build gives every region a tier `t`:
- * the first of these zooms where it is about 60 px wide (MIN_PX in scripts/build-admin-regions.sh).
- * A line shows once the regions on both of its sides have reached their tier.
+ * 一个区域在屏幕上至少有多宽（像素）才开始画它的边界线。
+ * 区域宽度按 sqrt(面积) 计算，并考虑纬度（高纬度地区在屏幕上更大）。
+ * 改大：线出现得更晚（要放大更多才看到）；改小：线出现得更早。改完即生效，不需要重建数据。
+ */
+export const REGION_LINE_MIN_SCREEN_PX = 40;
+/**
+ * Zoom steps of the seven line layers (region-line-0 ... region-line-6). A region joins the first step at or
+ * above its own first zoom (see regionLineMinZoom); regions smaller than the last step join the last one.
+ * A line shows once the regions on both of its sides have reached their step.
  */
 export const REGION_TIER_MIN_ZOOMS = [3, 4, 5, 6, 7, 8, 9];
 
@@ -46,8 +52,9 @@ export const COAST_TOLERANCE_KM = 8;
 export const REGION_CITY_LIMIT = 30;
 export const ADMIN_REGIONS_URL = "/admin-regions.topojson";
 
-/** e = English name, z = Chinese name, c = ISO country code, a = country key, w = whole small territory, t = size tier. */
-export type RegionProps = { e: string; z: string; c: string; a?: string; w?: number; t?: number };
+/** e = English name, z = Chinese name, c = ISO country code, a = country key, w = whole small territory,
+ * m = zoom at which the region is 1 px wide: log2(40075 * cos(lat) / (512 * sqrt(km2))), set by the data build. */
+export type RegionProps = { e: string; z: string; c: string; a?: string; w?: number; m?: number };
 export type RegionFeature = Feature<Polygon | MultiPolygon, RegionProps> & { id: number };
 type Box = [minLng: number, minLat: number, maxLng: number, maxLat: number];
 export type RegionBorders = FeatureCollection<MultiLineString, { t: number }>;
@@ -93,18 +100,31 @@ function largestPart(f: RegionFeature): { polygon: Position[][]; box: Box } | nu
   return best;
 }
 
+/** minzoom = log2(REGION_LINE_MIN_SCREEN_PX * 40075 * cos(lat) / (512 * sqrt(km2))). */
+export function regionLineMinZoom(props: RegionProps): number {
+  return (props.m ?? 0) + Math.log2(REGION_LINE_MIN_SCREEN_PX);
+}
+
+/** Index of the line layer a region belongs to. */
+export function regionLineTier(props: RegionProps): number {
+  const zoom = regionLineMinZoom(props);
+  const tier = REGION_TIER_MIN_ZOOMS.findIndex((step) => zoom <= step);
+  return tier < 0 ? REGION_TIER_MIN_ZOOMS.length - 1 : tier;
+}
+
 /** Shapes for lookups plus the internal province / state borders, each drawn once and grouped by size tier. */
 export function buildRegionIndex(topology: Topology): RegionIndex {
   const object = topology.objects["regions"] as GeometryCollection<RegionProps> | undefined;
   if (!object) throw new Error("region data is malformed");
   const collection = topoFeature(topology, object) as unknown as FeatureCollection<Polygon | MultiPolygon, RegionProps>;
   const features = collection.features.map((f, i) => Object.assign(f, { id: i + 1 }));
-  const propsOf = (g: object) => (g as { properties?: RegionProps }).properties;
+  const tierOf = (g: object) => regionLineTier((g as { properties?: RegionProps }).properties ?? { e: "", z: "", c: "" });
+  const countryOf = (g: object) => (g as { properties?: RegionProps }).properties?.a;
   const borders: RegionBorders = { type: "FeatureCollection", features: [] };
   REGION_TIER_MIN_ZOOMS.forEach((_, t) => {
     // Coastlines (a === b) and country borders are left to the base map: no doubled lines.
     const geometry = mesh(topology, object, (a, b) => a !== b
-      && propsOf(a)?.a === propsOf(b)?.a && Math.max(propsOf(a)?.t ?? 0, propsOf(b)?.t ?? 0) === t);
+      && countryOf(a) === countryOf(b) && Math.max(tierOf(a), tierOf(b)) === t);
     if (geometry.coordinates.length) borders.features.push({ type: "Feature", geometry, properties: { t } });
   });
   return { features, boxes: features.map(featureBox), borders };

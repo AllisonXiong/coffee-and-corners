@@ -1,0 +1,1 @@
+- Region line tiers are derived at load from the data's per-region `m` (1-px zoom, written by `scripts/region-line-zoom.py`) plus `REGION_LINE_MIN_SCREEN_PX` (`regionLineTier` in `admin-regions.ts`): the threshold can change without rebuilding the data.

@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Topology } from "topojson-specification";
 import { describe, expect, it } from "vitest";
-import { COAST_TOLERANCE_KM, REGION_FILL_OPACITY, REGION_LINE_OPACITY_STOPS, REGION_LIT_STROKE_COLORS, REGION_TIER_MIN_ZOOMS,
+import { COAST_TOLERANCE_KM, REGION_FILL_OPACITY, REGION_LINE_MIN_SCREEN_PX, REGION_LINE_OPACITY_STOPS, REGION_LIT_STROKE_COLORS, REGION_TIER_MIN_ZOOMS,
+  regionLineMinZoom, regionLineTier,
   buildRegionIndex, inRegion, kmOutsideRegion, litRegions, regionAt, regionBounds, regionCities, regionLabels, regionName,
   regionPaint, regionStatuses } from "@/lib/admin-regions";
 
@@ -78,12 +79,18 @@ describe("province / state fill", () => {
     expect(litRegions(index, statuses, idOf(chicago)).features.map((f) => f.properties.fill)).toEqual(["#4A2C21"]);
   });
 
-  it("gives every region a size tier, large regions first", () => {
-    expect(index.features.every((f) => typeof f.properties.t === "number" && f.properties.t >= 0 && f.properties.t < REGION_TIER_MIN_ZOOMS.length)).toBe(true);
-    expect(named("Texas").properties.t).toBe(0);
-    expect(named("Rhode Island").properties.t ?? 0).toBeGreaterThan(named("Texas").properties.t ?? 0);
+  it("starts a region's lines once it is REGION_LINE_MIN_SCREEN_PX wide on screen", () => {
+    expect(index.features.every((f) => typeof f.properties.m === "number")).toBe(true);
+    // Mid-sized US states are already drawn at the whole-country view (zoom about 4.2).
+    for (const name of ["Indiana", "Ohio", "Kentucky", "Tennessee", "Wisconsin"]) {
+      expect(REGION_TIER_MIN_ZOOMS[regionLineTier(named(name).properties)]).toBeLessThanOrEqual(4);
+    }
+    expect(regionLineTier(named("Texas").properties)).toBe(0);
+    expect(regionLineTier(named("Rhode Island").properties)).toBeGreaterThan(regionLineTier(named("Texas").properties));
+    // minzoom = log2(px * 40075 * cos(lat) / (512 * sqrt(km2))): Indiana is about 94,000 km2 near 40°N.
+    expect(regionLineMinZoom(named("Indiana").properties)).toBeCloseTo(Math.log2((REGION_LINE_MIN_SCREEN_PX * 40075 * Math.cos((39.9 * Math.PI) / 180)) / (512 * Math.sqrt(94000))), 1);
     // Finely divided countries only join in when zoomed far in.
-    const slovenia = index.features.filter((f) => f.properties.c === "SI").map((f) => REGION_TIER_MIN_ZOOMS[f.properties.t ?? 0] ?? 0);
+    const slovenia = index.features.filter((f) => f.properties.c === "SI").map((f) => REGION_TIER_MIN_ZOOMS[regionLineTier(f.properties)] ?? 0);
     expect(Math.min(...slovenia)).toBeGreaterThanOrEqual(7);
   });
 
@@ -91,7 +98,7 @@ describe("province / state fill", () => {
     const tiers = index.borders.features.map((f) => f.properties.t);
     expect(new Set(tiers).size).toBe(tiers.length);
     expect(tiers.every((t) => t >= 0 && t < REGION_TIER_MIN_ZOOMS.length)).toBe(true);
-    expect(REGION_LINE_OPACITY_STOPS).toEqual([[3.4, 0.15], [4.2, 0.58], [6, 0.6]]);
+    expect(REGION_LINE_OPACITY_STOPS).toEqual([[3.4, 0.15], [4.2, 0.75], [6, 0.9]]);
   });
 
   it("names a region in one language, falling back only when it is missing", () => {
