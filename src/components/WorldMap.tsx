@@ -716,7 +716,7 @@ export default function WorldMap(props: Props) {
         const coordinates = pointCoordinates(f);
         return coordinates ? [{ properties: f.properties as Record<string, unknown>, lng: coordinates[0], lat: coordinates[1] }] : [];
       });
-      const cities = regionCities(region, labels);
+      const cities = regionCities(regions, region, labels);
       const key = cities.map((city) => city.key).join("|");
       if (key === lastKey && lastKey !== "") return;
       lastKey = key;

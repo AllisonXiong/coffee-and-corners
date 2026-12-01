@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { inRegion, regionBounds, regionCountryName, regionName, type RegionCity, type RegionFeature } from "@/lib/admin-regions";
+import { inRegion, loadAdminRegions, regionBounds, regionCountryName, regionName, type RegionCity, type RegionFeature } from "@/lib/admin-regions";
 import { localizedCityName, type CityCandidate } from "@/lib/city-selection";
 import { useI18n } from "@/lib/i18n";
 import { placesErrorKey, usePlacesApi } from "@/lib/places-client";
@@ -37,7 +37,10 @@ export function RegionPanel({ region, cities, userId, busy, onPick, onSearchPick
   const searching = query.length >= PLACES_MIN_QUERY_LENGTH;
   const results = useQuery({
     queryKey: ["region-search", region.id, ...placesCacheKey(userId, input)],
-    queryFn: async () => (await api.search(input)).filter((place) => inRegion(region, place.lat, place.lng)),
+    queryFn: async () => {
+      const [places, index] = await Promise.all([api.search(input), loadAdminRegions()]);
+      return places.filter((place) => inRegion(index, region, place.lat, place.lng));
+    },
     enabled: searching, retry: false, staleTime: Infinity, gcTime: Infinity, networkMode: "always",
   });
   const row = "flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-left hover:bg-secondary disabled:cursor-default disabled:opacity-60";

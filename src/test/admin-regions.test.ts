@@ -112,15 +112,18 @@ describe("province / state fill", () => {
     const illinois = named("Illinois");
     const label = (name: string, rank: number, p: { lat: number; lng: number }, place = "city") =>
       ({ properties: { class: place, rank, name_en: name }, ...p });
-    const cities = regionCities(illinois, [label("Springfield", 6, springfield), label("Chicago", 2, chicago),
+    const cities = regionCities(index, illinois, [label("Springfield", 6, springfield), label("Chicago", 2, chicago),
       label("San Francisco", 1, sanFrancisco), label("Peoria", 3, { lat: 40.6936, lng: -89.589 }, "town"),
       { properties: { class: "city", rank: 1, name: "local only" }, lat: 40, lng: -89 },
       label("Chicago", 2, chicago)]);
     expect(cities.map((c) => c.candidate.name)).toEqual(["Chicago", "Springfield", "Peoria"]);
     expect(cities[0]?.candidate.country_code).toBe("US");
-    expect(inRegion(illinois, sanFrancisco.lat, sanFrancisco.lng)).toBe(false);
-    // Border cities stay listed even where the simplified border cuts them off.
-    expect(inRegion(named("Texas"), 31.7619, -106.485)).toBe(true);
+    expect(inRegion(index, illinois, sanFrancisco.lat, sanFrancisco.lng)).toBe(false);
+    // Border cities stay with their own side: El Paso is Texas, Matamoros and Nuevo Laredo across the river are not.
+    const texas = named("Texas");
+    expect(inRegion(index, texas, 31.7619, -106.485)).toBe(true);
+    expect(inRegion(index, texas, 25.8690, -97.5027)).toBe(false);
+    expect(inRegion(index, texas, 27.4861, -99.5069)).toBe(false);
   });
 
   it("gives a search rectangle around the region", () => {

@@ -163,9 +163,9 @@ export function kmOutsideRegion(region: RegionFeature, lat: number, lng: number)
   return booleanPointInPolygon([lng, lat], region) ? 0 : kmToRegion(region, lat, lng);
 }
 
-/** Inside the region, or within the coast tolerance of it: simplified borders must not lose a border or harbour city. */
-export function inRegion(region: RegionFeature, lat: number, lng: number): boolean {
-  return kmOutsideRegion(region, lat, lng) <= COAST_TOLERANCE_KM;
+/** The point belongs to this region and to no neighbour: same answer as the fill, so a city across the border is never listed here. */
+export function inRegion(index: RegionIndex, region: RegionFeature, lat: number, lng: number): boolean {
+  return regionAt(index, lat, lng)?.id === region.id;
 }
 
 /** One status per lit region. Both = each member has a visited city there, not necessarily the same city. */
@@ -259,13 +259,13 @@ export function regionLabels(index: RegionIndex, ids: Iterable<number>, lang: "e
 
 export type RegionCity = { key: string; rank: number; candidate: CityCandidate };
 /** Base-map city names inside a region, most important first (the tiles' own rank). No request is made. */
-export function regionCities(region: RegionFeature, labels: { properties: Record<string, unknown>; lat: number; lng: number }[]): RegionCity[] {
+export function regionCities(index: RegionIndex, region: RegionFeature, labels: { properties: Record<string, unknown>; lat: number; lng: number }[]): RegionCity[] {
   const seen = new Set<string>();
   const out: RegionCity[] = [];
   for (const label of labels) {
     const place = label.properties["class"];
     if (place !== "city" && place !== "town") continue;
-    if (!inRegion(region, label.lat, label.lng)) continue;
+    if (!inRegion(index, region, label.lat, label.lng)) continue;
     const candidate = cityFromBaseProperties(label.properties, { lat: label.lat, lng: label.lng },
       /^[A-Z]{2}$/.test(region.properties.c) ? region.properties.c : null);
     if (!candidate) continue;
