@@ -28,3 +28,4 @@
 - [x] Add selected-city halo/floating card, dimming and low-zoom country selection
 - [x] Add optional lifted-country setting and country-only card
 - [x] Verify add/check-in/cancel/reset flows in a signed-in browser
+- [x] Province / state fill on the travel layer with bundled Natural Earth data, switch and lit-region names

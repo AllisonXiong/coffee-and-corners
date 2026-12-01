@@ -49,7 +49,7 @@ use the editor.
 - City selection, localized names and 30 km/name dedupe use `src/lib/city-selection.ts`; missing English/Chinese names never fall back to unclassified local-language names.
 - City bilingual fields and completeness are stored on `places`, not a separate cities table, preserving shared visits, RLS and realtime.
 - Travel base-label/blank-land clicks use Photon reverse geocoding with a bounded deadline and distance filter; Google bilingual enrichment runs only after an explicit add/check-in/backfill action to avoid charges while browsing.
-- Country fill/extrusion is selection-only and uses feature-state; visits tint city pins and local city-centre vicinities only, preventing national check-in coloration.
+- Country fill/extrusion is selection-only (feature-state). Visits light Admin-1 regions via `src/lib/admin-regions.ts` (lazy `public/admin-regions.topojson`, point-in-polygon at runtime, feature-state colors; no DB column); rebuild data only with `scripts/build-admin-regions.sh`.
 - Preserve MapLibre's marker classes and animate only inner artwork so DOM city markers remain geographically aligned.
 - City visit shading uses a geodesic city-centre vicinity in `src/lib/city-areas.ts`, not an administrative boundary; this keeps visit tint local without coloring a country.
 - City cards keep unsaved date/note drafts until check-in and save existing-visit edits without closing the card, so metadata entry remains possible.

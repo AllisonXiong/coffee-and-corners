@@ -12,6 +12,8 @@ import { useI18n } from "@/lib/i18n";
 import { checkInExclusion, cityFilter, labelExpression, sparseCityNames, type LabelFeature } from "@/lib/map-labels";
 import { type CityCandidate, type CountrySelection } from "@/lib/city-selection";
 import { cityVisitAreas } from "@/lib/city-areas";
+import { REGION_DASH_MIN_ZOOM, REGION_FILL_COLORS, REGION_FILL_OPACITY, REGION_LABEL_COLOR, REGION_LABEL_MIN_ZOOM,
+  REGION_OUTLINE_COLOR, REGION_UNVISITED_FILL, loadAdminRegions, regionLabels, regionStatuses, type RegionIndex } from "@/lib/admin-regions";
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -39,6 +41,7 @@ type Props = {
   selectedCity: MapPlace | null;
   selectedCountryCode: string | null;
   liftCountries: boolean;
+  regionFill: boolean;
   focus: MapFocus | null;
   onSelect: (placeId: string | null) => void;
   onCountrySelect: (country: CountrySelection | null) => void;
@@ -58,6 +61,9 @@ const CITY_LABEL = "label_city";
 const LABEL_COLLISIONS = "check-in-label-collisions";
 const COUNTRY_HIT = "country-hit";
 const SELECTED_CITY = "selected-city";
+const REGIONS = "admin-regions";
+const REGION_LABELS = "admin-region-labels";
+const REGION_LAYERS = ["region-fill", "region-line-thin", "region-line-dash", REGION_LABELS];
 
 type LooseLayer = {
   id: string;
@@ -146,6 +152,7 @@ export default function WorldMap(props: Props) {
   propsRef.current = props;
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [regions, setRegions] = useState<RegionIndex | null>(null);
 
   // Create the map once.
   useEffect(() => {
@@ -177,6 +184,10 @@ export default function WorldMap(props: Props) {
         };
         m.on("moveend", reportCenter);
         reportCenter();
+        // Lets checks wait for the canvas to finish drawing.
+        const markIdle = (idle: boolean) => () => { container.dataset["idle"] = String(idle); };
+        for (const event of ["dataloading", "data", "movestart"] as const) m.on(event, markIdle(false));
+        m.on("idle", markIdle(true));
 
         m.on("load", () => {
           const firstSymbol = m.getStyle().layers.find((l) => l.type === "symbol")?.id;
@@ -419,7 +430,7 @@ export default function WorldMap(props: Props) {
     };
   }, []);
 
-  const { layer, places, firstLetter, secondLetter, placing, selectedId, selectedCity, selectedCountryCode, liftCountries, focus } = props;
+  const { layer, places, firstLetter, secondLetter, placing, selectedId, selectedCity, selectedCountryCode, liftCountries, regionFill, focus } = props;
 
   // Language changes affect labels only: preserve center, zoom and sources.
   useEffect(() => {
@@ -538,7 +549,7 @@ export default function WorldMap(props: Props) {
       el.classList.toggle("city-pin-dimmed", Boolean(selectedCity && !selected));
       artwork.style.backgroundColor = colors.fill;
       el.style.color = colors.text;
-      artwork.style.borderColor = city.status === "none" ? colors.stroke : "#FFFDF8";
+      artwork.style.borderColor = city.status === "none" ? colors.stroke : "#FFFFFF";
       const label = statusLabel(city.status, firstLetter, secondLetter);
       artwork.replaceChildren();
       if (selected) {
@@ -630,6 +641,58 @@ export default function WorldMap(props: Props) {
     map.easeTo({ pitch: active && liftCountries ? 28 : 0, duration: 500 });
   }, [ready, layer, selectedCountryCode, liftCountries]);
 
+  // Province / state fill: the data is fetched the first time the travel layer shows it.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || regions || layer !== "travel" || !regionFill) return;
+    let cancelled = false;
+    void loadAdminRegions().then((index) => {
+      if (cancelled || mapRef.current !== map || map.getSource(REGIONS)) return;
+      const layers = map.getStyle().layers;
+      // Under the water so the simplified coastline never spills into the sea; under every label.
+      const aboveLand = layers.find((l) => "source-layer" in l && l["source-layer"] === "water" && l.type === "fill")?.id
+        ?? layers.find((l) => l.type === "symbol")?.id;
+      const firstSymbol = layers.find((l) => l.type === "symbol")?.id;
+      map.addSource(REGIONS, { type: "geojson", data: index.collection, tolerance: 0.5 });
+      map.addSource(REGION_LABELS, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      map.addLayer({ id: "region-fill", type: "fill", source: REGIONS, paint: {
+        "fill-color": ["match", ["coalesce", ["feature-state", "status"], "none"],
+          "first", REGION_FILL_COLORS.first, "second", REGION_FILL_COLORS.second, "both", REGION_FILL_COLORS.both,
+          REGION_UNVISITED_FILL],
+        "fill-opacity": REGION_FILL_OPACITY, "fill-antialias": false } }, aboveLand);
+      map.addLayer({ id: "region-line-thin", type: "line", source: REGIONS, maxzoom: REGION_DASH_MIN_ZOOM,
+        paint: { "line-color": REGION_OUTLINE_COLOR, "line-width": 0.4, "line-opacity": 0.6 } }, aboveLand);
+      map.addLayer({ id: "region-line-dash", type: "line", source: REGIONS, minzoom: REGION_DASH_MIN_ZOOM,
+        paint: { "line-color": REGION_OUTLINE_COLOR, "line-width": 0.9, "line-dasharray": [3, 2.5] } }, aboveLand);
+      // Added below the base labels, so country and city names win any collision.
+      map.addLayer({ id: REGION_LABELS, type: "symbol", source: REGION_LABELS, minzoom: REGION_LABEL_MIN_ZOOM,
+        layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], REGION_LABEL_MIN_ZOOM, 11, 8, 14],
+          "text-letter-spacing": 0.04, "text-padding": 8, "text-allow-overlap": false },
+        paint: { "text-color": REGION_LABEL_COLOR, "text-halo-color": "#FFF9F0", "text-halo-width": 1.5 } }, firstSymbol);
+      setRegions(index);
+    }).catch((error: unknown) => console.error(error));
+    return () => { cancelled = true; };
+  }, [ready, regions, layer, regionFill]);
+
+  // Lit regions are feature-state on one source: check-ins never rebuild the shapes.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !regions || !map.getSource(REGIONS)) return;
+    const statuses = regionStatuses(regions, places.filter((p) => p.kind === "city"));
+    map.removeFeatureState({ source: REGIONS });
+    for (const [id, status] of statuses) map.setFeatureState({ source: REGIONS, id }, { status });
+    map.getSource<GeoJSONSource>(REGION_LABELS)?.setData(regionLabels(regions, statuses, lang));
+  }, [ready, regions, places, lang]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !regions) return;
+    for (const id of REGION_LAYERS) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", layer === "travel" && regionFill ? "visible" : "none");
+    }
+  }, [ready, regions, layer, regionFill]);
+
   // Switch between the two layers.
   useEffect(() => {
     const map = mapRef.current;
@@ -674,7 +737,7 @@ export default function WorldMap(props: Props) {
 
   return (
     <div className="absolute inset-0 bg-background">
-      <div ref={containerRef} className="h-full w-full" data-testid="world-map" data-ready={ready} />
+      <div ref={containerRef} className="h-full w-full" data-testid="world-map" data-ready={ready} data-regions={regions !== null} />
       <div className="absolute top-36 left-3 flex flex-col overflow-hidden rounded-2xl border-2 border-dashed border-border bg-card/95 shadow-soft lg:top-28 sm:left-4">
         <Button variant="plain" size="plain" type="button" aria-label={t("zoomIn")} title={t("zoomIn")}
           className="rounded-none p-3 hover:bg-secondary" onClick={() => mapRef.current?.zoomIn({ duration: 250 })}>

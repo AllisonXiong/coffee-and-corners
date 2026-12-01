@@ -37,6 +37,7 @@ const WorldMap = lazy(() => import("@/components/WorldMap"));
 
 type Layer = "coffee" | "travel";
 const LIFT_STORAGE_KEY = "our-map-lift-countries";
+const REGION_FILL_STORAGE_KEY = "our-map-region-fill";
 
 export const Route = createFileRoute("/_authenticated/map")({
   // Coffee is the default layer and stays out of the URL.
@@ -110,6 +111,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
   const [checkInPending, setCheckInPending] = useState(false);
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [liftCountries, setLiftCountries] = useState(false);
+  const [regionFill, setRegionFill] = useState(true);
   const [cityOpen, setCityOpen] = useState(false);
   const [cafeSearchOpen, setCafeSearchOpen] = useState(false);
   const [mapCenter, setMapCenter] = useState({ lat: 37, lng: -95 });
@@ -147,12 +149,18 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
 
   useEffect(() => {
     if (window.localStorage.getItem(LIFT_STORAGE_KEY) === "true") setLiftCountries(true);
+    if (window.localStorage.getItem(REGION_FILL_STORAGE_KEY) === "false") setRegionFill(false);
     return () => reverseAbortRef.current?.abort();
   }, []);
 
   const changeLiftCountries = (enabled: boolean) => {
     setLiftCountries(enabled);
     window.localStorage.setItem(LIFT_STORAGE_KEY, String(enabled));
+  };
+
+  const changeRegionFill = (enabled: boolean) => {
+    setRegionFill(enabled);
+    window.localStorage.setItem(REGION_FILL_STORAGE_KEY, String(enabled));
   };
 
   const first = members.find((m) => m.slot === 1);
@@ -436,6 +444,7 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
           selectedCity={selectedCity}
           selectedCountryCode={selectedCountry?.code ?? null}
           liftCountries={liftCountries}
+          regionFill={regionFill}
           focus={focus}
           onSelect={selectPlace}
           onCountrySelect={selectCountry}
@@ -487,6 +496,8 @@ function SharedMap({ map, members, userId }: { map: MapRow; members: Member[]; u
             onSupplement={() => { setSelectedId(null); setSupplementOpen(true); }}
             liftCountries={liftCountries}
             onLiftCountriesChange={changeLiftCountries}
+            regionFill={regionFill}
+            onRegionFillChange={changeRegionFill}
           />
         </div>
         {placing && (
