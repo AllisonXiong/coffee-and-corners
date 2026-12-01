@@ -51,15 +51,14 @@ describe("city visit metadata", () => {
     expect(save).toHaveBeenCalledWith({ visited: true, visited_on: "2026-11-21", note: "Old memory" });
     expect(close).not.toHaveBeenCalled();
   });
-  it("asks before undoing a check-in", () => {
+  it("asks in the app before undoing a check-in, and clears its date and note", () => {
     const save = vi.fn();
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<PlaceCard place={place} visits={[visit]} members={members} userId="me" onSetVisit={save} onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "O visitedCancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "undoVisitKeep" }));
     expect(save).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
     fireEvent.click(screen.getByRole("button", { name: "O visitedCancel" }));
-    expect(save).toHaveBeenCalledWith({ visited: false });
-    confirm.mockRestore();
+    fireEvent.click(screen.getByRole("button", { name: "undoVisitYes" }));
+    expect(save).toHaveBeenCalledWith({ visited: false, visited_on: null, note: null });
   });
 });

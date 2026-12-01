@@ -59,4 +59,5 @@ use the editor.
 - Google IDs have a per-map unique database index including archived places; re-adding restores the existing row so concurrent requests cannot create duplicate places.
 - Country codes for Google cities use the bundled Natural Earth polygons with Turf point-in-polygon, avoiding unapproved external geocoding APIs.
 - Picking a place only creates an in-memory `draft:` place; `PlaceCard` holds Visited/date/note locally and writes only on Add or Save, so cancelling saves nothing.
-- Undoing the last check-in on a city archives the city, and unvisited cities are not drawn: no grey circle is left behind.
+- Undoing the last check-in on a city or an ordinary café archives it (Blue Bottle stores stay as empty bottles), and unvisited cities are not drawn: no grey marker is left behind.
+- Confirmations use `src/components/ConfirmDialog.tsx`, never `window.confirm/alert/prompt`: browser dialogs show the host name and ignore the app's look and language.

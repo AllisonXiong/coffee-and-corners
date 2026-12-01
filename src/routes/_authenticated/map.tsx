@@ -335,20 +335,25 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
     setCafeCoords(coords);
   }, []);
 
+  // The place-on-map and "add a Blue Bottle store" forms open the draft card too: only "Add" saves.
   function add(place: NewPlace) {
+    setCityOpen(false);
+    setCafeCoords(null);
+    setSupplementOpen(false);
+    if (place.kind === "city") chooseCity(place as CityCandidate);
+    else openCafeDraft(place);
+  }
+
+  // Undoing the last check-in on an ordinary café takes it off the map; Blue Bottle stores stay as empty bottles.
+  function setVisitOnSelected(place: DisplayPlace, patch: VisitPatch) {
     if (demoBlocked()) return;
-    if (place.kind === "city" && findDuplicateCity(displayPlaces.filter((p) => p.kind === "city"), place)) {
-      setCityOpen(false);
-      chooseCity(place as CityCandidate);
-      return;
-    }
-    addPlace.mutate(place, {
-      onSuccess: (created) => {
-        setCityOpen(false);
-        setCafeCoords(null);
-        setSupplementOpen(false);
-        setSelectedRegion(null);
-        setSelectedId(created.id);
+    const lastVisit = !patch.visited && place.kind !== "city" && place.brand !== "blue_bottle"
+      && !displayVisits.some((v) => v.place_id === place.id && v.user_id !== userId && v.visited);
+    setVisit.mutate({ placeId: place.id, patch }, {
+      onSuccess: () => {
+        if (!lastVisit) return;
+        archivePlace.mutate(place.id, { onError: () => toast.error(t("errGeneric")) });
+        setSelectedId(null);
       },
       onError: () => toast.error(t("errGeneric")),
     });
@@ -418,7 +423,7 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
           lat: selected.lat, lng: selected.lng, google_place_id: selected.google_place_id, external_id: selected.external_id,
           maps_url: selected.maps_url, brand: selected.brand === "blue_bottle" ? "blue_bottle" : "other",
           confidence: selected.confidence });
-        await setVisit.mutateAsync({ placeId: created.id, patch });
+        if (patch.visited) await setVisit.mutateAsync({ placeId: created.id, patch });
         setFocus({ lat: created.lat, lng: created.lng, key: Date.now() });
         setSelectedId(null);
         setDraft(null);
@@ -466,7 +471,7 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
         placeId = updated.id;
       }
       await setVisit.mutateAsync({ placeId, patch: visited
-        ? { visited: false }
+        ? { visited: false, visited_on: null, note: null }
         : { visited_on: mine?.visited_on ?? todayLocal(), ...patch } });
       // Undoing the last check-in on a city takes the city off the map, so no grey circle stays behind.
       if (visited && !displayVisits.some((v) => v.place_id === selected.id && v.user_id !== userId && v.visited)) {
@@ -590,12 +595,7 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
             visits={displayVisits}
             members={members}
             userId={userId}
-            onSetVisit={(patch) => !demoBlocked() &&
-              setVisit.mutate(
-                { placeId: selectedForDisplay.id, patch },
-                { onError: () => toast.error(t("errGeneric")) },
-              )
-            }
+            onSetVisit={(patch) => setVisitOnSelected(selectedForDisplay, patch)}
             onCheckIn={(patch) => void checkInSelectedCity(patch)}
             checkInPending={checkInPending}
             onRemove={() => {

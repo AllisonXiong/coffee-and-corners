@@ -1089,7 +1089,8 @@ export default function WorldMap(props: Props) {
 
   useEffect(() => {
     const cancel = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || (!propsRef.current.selectedId && propsRef.current.selectedRegionId === null))
+      // An open dialog has already used this Escape.
+      if (event.defaultPrevented || event.key !== "Escape" || (!propsRef.current.selectedId && propsRef.current.selectedRegionId === null))
         return;
       propsRef.current.onSelect(null);
       propsRef.current.onRegionSelect(null);

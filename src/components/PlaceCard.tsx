@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { ExternalLink, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useI18n } from "@/lib/i18n";
 import type { Member, Visit, VisitPatch } from "@/lib/map-data";
 import { cafeIcon } from "@/lib/marker-art";
@@ -57,6 +58,7 @@ export function PlaceCard({
 
   // "Visited" on a place I have not checked in yet is only a selection until "Add".
   const [picked, setPicked] = useState(false);
+  const [confirming, setConfirming] = useState<"undo" | "remove" | null>(null);
   const [note, setNote] = useState(mine?.note ?? "");
   const [date, setDate] = useState(mine?.visited_on ?? (iVisited ? "" : todayLocal()));
   useEffect(() => {
@@ -78,12 +80,19 @@ export function PlaceCard({
       setPicked((value) => !value);
       return;
     }
-    if (!window.confirm(t("undoVisitConfirm"))) return;
-    if (checkIn) checkIn({ visited: false });
-    else onSetVisit({ visited: false });
+    setConfirming("undo");
   };
+  // Undoing a check-in clears its date and note too.
+  const undo = () => {
+    setConfirming(null);
+    const patch: VisitPatch = { visited: false, visited_on: null, note: null };
+    if (checkIn) checkIn(patch);
+    else onSetVisit(patch);
+  };
+  // A Blue Bottle store belongs to the fixed list, so it can be added as an empty bottle.
+  const canAdd = picked || (isDraft && place.brand === "blue_bottle");
   const add = () => {
-    const patch: VisitPatch = { visited: true, visited_on: date || todayLocal(), note: note || null };
+    const patch: VisitPatch = picked ? { visited: true, visited_on: date || todayLocal(), note: note || null } : { visited: false };
     if (checkIn) {
       checkIn(patch);
       return;
@@ -241,7 +250,7 @@ export function PlaceCard({
           <Button type="button" variant="outline" disabled={checkInPending} onClick={adding ? onClose : discard} className="rounded-full">
             {t("cancel")}
           </Button>
-          <Button type="button" disabled={checkInPending || (adding && !picked)} onClick={adding ? add : save} className="rounded-full">
+          <Button type="button" disabled={checkInPending || (adding && !canAdd)} onClick={adding ? add : save} className="rounded-full">
             {checkInPending ? t("saving") : t(adding ? "add" : "save")}
           </Button>
         </div>
@@ -250,9 +259,7 @@ export function PlaceCard({
       {onRemove && !isDraft && (
         <Button variant="plain" size="plain"
           type="button"
-          onClick={() => {
-            if (window.confirm(t(place.brand === "blue_bottle" ? "hideStoreConfirm" : "removeConfirm"))) onRemove();
-          }}
+          onClick={() => setConfirming("remove")}
           className="mt-4 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-destructive"
         >
           <Trash2 className="h-3.5 w-3.5" /> {t(needsVerification(place.confidence) ? "hideClosedStore" : place.brand === "blue_bottle" ? "hideStore" : "remove")}
@@ -260,6 +267,23 @@ export function PlaceCard({
       )}
     </section>
     <span className="washi" aria-hidden />
+    <ConfirmDialog
+      open={confirming === "undo"}
+      title={t("undoVisitConfirm")}
+      description={t("undoVisitHint")}
+      confirmLabel={t("undoVisitYes")}
+      cancelLabel={t("undoVisitKeep")}
+      onConfirm={undo}
+      onCancel={() => setConfirming(null)}
+    />
+    <ConfirmDialog
+      open={confirming === "remove"}
+      title={t(place.brand === "blue_bottle" ? "hideStoreConfirm" : "removeConfirm")}
+      confirmLabel={t(place.brand === "blue_bottle" ? "hideStore" : "remove")}
+      cancelLabel={t("cancel")}
+      onConfirm={() => { setConfirming(null); onRemove?.(); }}
+      onCancel={() => setConfirming(null)}
+    />
     </div>
   );
 }
