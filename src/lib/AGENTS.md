@@ -1,1 +1,3 @@
 - Region line tiers are derived at load from the data's per-region `m` (1-px zoom, written by `scripts/region-line-zoom.py`) plus `REGION_LINE_MIN_SCREEN_PX` (`regionLineTier` in `admin-regions.ts`): the threshold can change without rebuilding the data.
+- Café markers are centre-anchored; all sizes live in `src/lib/marker-config.ts`; zoom/selection change only `icon-size` or the inner picture's width/height, never the marker root.
+- Blue Bottle status is the liquid level, the bottle path painted to the surface (no clip-path); `cafeIcon` in `src/lib/marker-art.ts` is the one icon source for map and cards.

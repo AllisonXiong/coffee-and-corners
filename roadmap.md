@@ -39,3 +39,4 @@
 - [x] Brighter province lines at country zoom; city-name tap adds that city, other taps select the region; border cities matched within their own country (not re-tested at the user's request)
 - [x] Café marker sizes in marker-config.ts, zoom growth, larger tap area, smoother Blue Bottle (not re-tested at the user's request)
 - [x] Swap in the uploaded bear.png, cup.png, bear-cup.png as shared café map/card icons, unmodified (not re-tested at the user's request)
+- [x] Adding a place asks first: preview marker and a form with the first-visit date and note, saved only on "I've been"; dates read "First visited" in a readable format (not re-tested at the user's request)

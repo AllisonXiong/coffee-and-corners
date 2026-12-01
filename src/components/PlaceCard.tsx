@@ -8,7 +8,7 @@ import { cafeIcon } from "@/lib/marker-art";
 import { CARD_ICON_HEIGHT_PX } from "@/lib/marker-config";
 import { placeStatus } from "@/lib/status";
 import { needsVerification, type DisplayPlace } from "@/lib/brand-stores";
-import { countryName } from "@/lib/city-selection";
+import { formatVisitDate } from "@/lib/visit-date";
 
 const slotClasses = {
   1: "bg-me text-me-foreground border-me",
@@ -42,7 +42,9 @@ export function PlaceCard({
   onCheckIn?: (patch: VisitPatch) => void;
   checkInPending?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  // A draft is a place picked but not saved yet: nothing is written until "I've been".
+  const isDraft = place.id.startsWith("draft:");
   const visitOf = (member: Member | undefined) =>
     member ? visits.find((v) => v.place_id === place.id && v.user_id === member.user_id) : undefined;
   const first = members.find((m) => m.slot === 1);
@@ -52,10 +54,10 @@ export function PlaceCard({
   const iVisited = mine?.visited ?? false;
 
   const [note, setNote] = useState(mine?.note ?? "");
-  const [date, setDate] = useState(mine?.visited_on ?? "");
+  const [date, setDate] = useState(mine?.visited_on ?? (iVisited ? "" : todayLocal()));
   useEffect(() => {
-    setDate(mine?.visited_on ?? "");
-  }, [place.id, mine?.visited_on]);
+    setDate(mine?.visited_on ?? (iVisited ? "" : todayLocal()));
+  }, [place.id, mine?.visited_on, iVisited]);
   useEffect(() => {
     setNote(mine?.note ?? "");
   }, [place.id, mine?.note]);
@@ -147,7 +149,7 @@ export function PlaceCard({
               aria-pressed={visited}
               disabled={checkInPending}
               onClick={() => {
-                if (place.kind === "city" && onCheckIn) {
+                if ((place.kind === "city" || isDraft) && onCheckIn) {
                   onCheckIn(visited ? { visited: false } : {
                     visited: true, visited_on: date || todayLocal(), note: note || null,
                   });
@@ -171,7 +173,7 @@ export function PlaceCard({
         })}
       </div>
 
-      {(iVisited || place.kind === "city") && (
+      {(iVisited || place.kind === "city" || isDraft) && (
         <div className="mt-4 grid gap-3 sm:grid-cols-[auto_minmax(0,1fr)]">
           <label className="block text-xs font-semibold text-muted-foreground">
             {t("date")}
@@ -212,13 +214,19 @@ export function PlaceCard({
           return (
             <p key={m.id} className="mt-3 rounded-xl bg-secondary px-3 py-2 text-sm">
               <span className="font-display font-semibold">{m.letter}</span>
-              {visit.visited_on && <span className="text-muted-foreground"> · {visit.visited_on}</span>}
+              {visit.visited_on && <span className="text-muted-foreground"> · {t("partnerFirstVisited", { date: formatVisitDate(visit.visited_on, lang) })}</span>}
               {visit.note && <span> · {visit.note}</span>}
             </p>
           );
         })}
 
-      {onRemove && !place.id.startsWith("draft:") && (
+      {isDraft && (
+        <Button type="button" variant="outline" disabled={checkInPending} onClick={onClose} className="mt-4 w-full rounded-full">
+          {t("cancel")}
+        </Button>
+      )}
+
+      {onRemove && !isDraft && (
         <Button variant="plain" size="plain"
           type="button"
           onClick={() => {

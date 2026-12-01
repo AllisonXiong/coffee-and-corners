@@ -27,7 +27,7 @@ import {
   type VisitPatch,
 } from "@/lib/map-data";
 import { countStatuses, countryStatus, placeStatus, type Status } from "@/lib/status";
-import { catalogPlaces, catalogVisits, nearbyBlueBottle, storePlaceId, type DisplayPlace } from "@/lib/brand-stores";
+import { catalogPlaces, catalogVisits, nearbyBlueBottle, type DisplayPlace } from "@/lib/brand-stores";
 import { findDuplicateCity, localizedCityName, localizedCountryName, type CityCandidate } from "@/lib/city-selection";
 import type { RegionCity, RegionFeature } from "@/lib/admin-regions";
 import { DEMO_PARAM, withDemoData } from "@/lib/demo-data";
@@ -214,6 +214,12 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
     };
   }, [places]);
 
+  // A café picked but not saved yet shows as a temporary preview marker.
+  const mapPlaces = useMemo<MapPlace[]>(() => draft && draft.kind !== "city" && draft.id === selectedId
+    ? [...places, { id: draft.id, kind: "cafe", name: draft.name, lat: draft.lat, lng: draft.lng, countryCode: draft.country_code,
+      brand: draft.brand === "blue_bottle" ? "blue_bottle" : "other", status: "none" }]
+    : places, [places, draft, selectedId]);
+
   const selected = draft?.id === selectedId ? draft : displayPlaces.find((p) => p.id === selectedId);
   const selectedForDisplay = useMemo(() => selected ? {
     ...selected,
@@ -257,14 +263,19 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
     }
   }, []);
 
-  const chooseCity = useCallback((candidate: CityCandidate) => {
+  // Picking a city never saves it: it opens a draft card, and only "I've been" writes anything.
+  const chooseCity = useCallback((candidate: CityCandidate, google?: GooglePlace) => {
     reverseAbortRef.current?.abort();
     setSelectedRegion(null);
     setPlacing(false);
-    const existing = findDuplicateCity(displayPlaces.filter((p) => p.kind === "city"), candidate);
+    const cities = displayPlaces.filter((p) => p.kind === "city");
+    const existing = (google ? cities.find((p) => p.google_place_id === google.place_id) : undefined)
+      ?? findDuplicateCity(cities, candidate);
     if (existing) {
       setDraft(null);
       setSelectedId(existing.id);
+      setFocus({ lat: existing.lat, lng: existing.lng, key: Date.now() });
+      toast.info(t("alreadyOnMap"));
       return;
     }
     const id = `draft:${Date.now()}`;
@@ -279,11 +290,11 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
       country_zh: candidate.country_zh ?? null,
       country_en: candidate.country_en ?? null,
       country_code: candidate.country_code ?? null,
-      address: null,
+      address: google?.address ?? null,
       brand: "other",
-      external_id: candidate.external_id ?? null,
-      google_place_id: null,
-      maps_url: null,
+      external_id: candidate.external_id ?? google?.place_id ?? null,
+      google_place_id: google?.place_id ?? null,
+      maps_url: google?.maps_url ?? null,
       brand_store_id: null,
       archived: false,
       created_by: userId,
@@ -293,7 +304,8 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
       coord_quality: null,
     });
     setSelectedId(id);
-  }, [displayPlaces, map.id, userId]);
+    setFocus({ lat: candidate.lat, lng: candidate.lng, key: Date.now() });
+  }, [displayPlaces, map.id, userId, t]);
 
   const onBlankLand = useCallback(async (coordinates: { lat: number; lng: number }) => {
     reverseAbortRef.current?.abort();
@@ -348,51 +360,61 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
     setFocus({ lat: created.lat, lng: created.lng, key: Date.now() });
   }
 
+  // Search results open a draft card with a preview marker; nothing is saved until "I've been".
   async function addGoogleCafe(result: GooglePlace) {
-    if (demoBlocked()) return;
-    let matchedId = displayPlaces.find((place) => place.google_place_id === result.place_id)?.id;
     const blueBottle = isBlueBottleName(result.name);
-    if (!matchedId && blueBottle) {
-      const candidates = [...stores.map((store) => ({ ...store, id: storePlaceId(store.id) })),
-        ...(data?.places.filter((place) => place.brand === "blue_bottle" && !place.brand_store_id) ?? [])];
-      matchedId = nearbyBlueBottle(candidates, result)?.id;
-    }
-    if (matchedId) {
-      if (blueBottle) {
-        await setVisit.mutateAsync({ placeId: matchedId,
-          patch: { visited: true, visited_on: todayLocal() },
-          details: { google_place_id: result.place_id, maps_url: result.maps_url } });
-      }
-      setCafeSearchOpen(false); setSelectedId(matchedId); setSelectedRegion(null);
-      setFocus({ lat: result.lat, lng: result.lng, key: Date.now() });
+    const existing = displayPlaces.find((place) => place.google_place_id === result.place_id)
+      ?? (blueBottle ? nearbyBlueBottle(displayPlaces.filter((place) => place.kind === "cafe" && place.brand === "blue_bottle"), result) : undefined);
+    reverseAbortRef.current?.abort();
+    setCafeSearchOpen(false);
+    setSelectedRegion(null);
+    if (existing) {
+      setDraft(null);
+      setSelectedId(existing.id);
+      setFocus({ lat: existing.lat, lng: existing.lng, key: Date.now() });
+      toast.info(t("alreadyOnMap"));
       return;
     }
-    await saveManualPlace({ kind: "cafe", name: result.name, address: result.address,
-      lat: result.lat, lng: result.lng, google_place_id: result.place_id, external_id: result.place_id,
-      maps_url: result.maps_url, brand: blueBottle ? "blue_bottle" : "other",
-      confidence: blueBottle ? "user_added" : null });
+    const id = `draft:${Date.now()}`;
+    setDraft({
+      id, map_id: map.id, kind: "cafe", name: result.name, address: result.address,
+      lat: result.lat, lng: result.lng, country: null, country_code: null,
+      name_zh: null, name_en: null, country_zh: null, country_en: null,
+      brand: blueBottle ? "blue_bottle" : "other", external_id: result.place_id,
+      google_place_id: result.place_id, maps_url: result.maps_url, brand_store_id: null,
+      archived: false, created_by: userId, created_at: "", names_complete: false,
+      confidence: blueBottle ? "user_added" : null, coord_quality: null,
+    });
+    setSelectedId(id);
+    setFocus({ lat: result.lat, lng: result.lng, key: Date.now() });
   }
 
   async function addGoogleCity(result: GooglePlace) {
-    if (demoBlocked()) return;
     const country = countryFromAddress(result.address);
-    let place: NewPlace = { kind: "city", name: result.name, address: result.address,
-      lat: result.lat, lng: result.lng, google_place_id: result.place_id, external_id: result.place_id,
-      maps_url: result.maps_url, country, country_code: countryCodeAt(result.lat, result.lng),
+    setCityOpen(false);
+    chooseCity({ kind: "city", name: result.name, lat: result.lat, lng: result.lng,
+      country, country_code: countryCodeAt(result.lat, result.lng), external_id: result.place_id,
       name_en: lang === "en" ? result.name : null, name_zh: lang === "zh" ? result.name : null,
-      country_en: lang === "en" ? country : null, country_zh: lang === "zh" ? country : null,
-      names_complete: false };
-    try {
-      const fields = await placesApi.enrich({ name: result.name, lat: result.lat, lng: result.lng, google_place_id: result.place_id });
-      place = { ...place, ...fields, name: fields.name_en, country: fields.country_en };
-    } catch (error) { toast.error(t(placesErrorKey(error))); }
-    await saveManualPlace(place);
+      country_en: lang === "en" ? country : null, country_zh: lang === "zh" ? country : null }, result);
   }
 
   async function checkInSelectedCity(patch: VisitPatch) {
-    if (!selected || selected.kind !== "city" || checkInPending || demoBlocked()) return;
+    if (!selected || checkInPending) return;
+    const isDraft = selected.id.startsWith("draft:");
+    if ((selected.kind !== "city" && !isDraft) || demoBlocked()) return;
     setCheckInPending(true);
     try {
+      if (selected.kind !== "city") {
+        const created = await addPlace.mutateAsync({ kind: "cafe", name: selected.name, address: selected.address,
+          lat: selected.lat, lng: selected.lng, google_place_id: selected.google_place_id, external_id: selected.external_id,
+          maps_url: selected.maps_url, brand: selected.brand === "blue_bottle" ? "blue_bottle" : "other",
+          confidence: selected.confidence });
+        await setVisit.mutateAsync({ placeId: created.id, patch });
+        setFocus({ lat: created.lat, lng: created.lng, key: Date.now() });
+        setSelectedId(null);
+        setDraft(null);
+        return;
+      }
       const mine = displayVisits.find((v) => v.place_id === selected.id && v.user_id === userId);
       const visited = mine?.visited ?? false;
       let enriched = null;
@@ -420,6 +442,9 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
             lat: selected.lat,
             lng: selected.lng,
             external_id: selected.external_id,
+            address: selected.address,
+            google_place_id: selected.google_place_id,
+            maps_url: selected.maps_url,
             ...(enriched ?? {}),
           });
           placeId = created.id;
@@ -450,7 +475,7 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
       <Suspense fallback={<div className="paper-dots absolute inset-0 bg-background" />}>
         <WorldMap
           layer={layer}
-          places={places}
+          places={mapPlaces}
           firstLetter={firstLetter}
           secondLetter={secondLetter}
           placing={placing}
@@ -571,7 +596,7 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
         {selectedRegion && !selectedForDisplay && layer === "travel" && (
           <RegionPanel key={selectedRegion.id} region={selectedRegion} cities={regionCityList?.regionId === selectedRegion.id ? regionCityList.cities : null} userId={userId}
             busy={addPlace.isPending} onPick={chooseCity}
-            onSearchPick={(place) => void addGoogleCity(place).catch(() => toast.error(t("errGeneric")))}
+            onSearchPick={(place) => void addGoogleCity(place)}
             onClose={() => setSelectedRegion(null)} />
         )}
       </div>
