@@ -27,7 +27,12 @@ export const BASE_HEIGHT_PX = {
  * 小于第一项的 zoom 用第一项的倍率，大于最后一项（zoom 11）的用最后一项封顶。
  * 把倍率改大，该缩放级别下图标更大；增加或删除一项可以改变变化的节奏。
  */
-export const ZOOM_SCALE_STOPS: [zoom: number, scale: number][] = [[3, 0.8], [5, 1.0], [8, 1.3], [11, 1.6]];
+export const ZOOM_SCALE_STOPS: [zoom: number, scale: number][] = [
+  [3, 0.8],
+  [5, 1.0],
+  [8, 1.1],
+  [11, 1.15],
+];
 
 /**
  * 点击热区比图标本身每一边多出的像素。热区随图标一起变大，始终比图标大这一圈。
