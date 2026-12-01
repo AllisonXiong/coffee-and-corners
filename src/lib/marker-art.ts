@@ -3,6 +3,9 @@
 import { BASE_HEIGHT_PX, BOTTLE_OUTLINE_PX, GLOBAL_SIZE_MULTIPLIER, MARKER_SHADOW, MAX_RENDER_PIXEL_RATIO, MIN_STROKE_PX,
   ZOOM_SCALE_STOPS } from "./marker-config";
 import type { Status } from "./status";
+import bearAsset from "@/assets/bear.png.asset.json";
+import cupAsset from "@/assets/cup.png.asset.json";
+import bearCupAsset from "@/assets/bear-cup.png.asset.json";
 
 const svg = (viewBox: string, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${body}</svg>`;
@@ -117,9 +120,9 @@ export type CafeIcon = { kind: MarkerIconKind; url: string };
  */
 export function cafeIcon(brand: Brand, status: Status): CafeIcon {
   if (brand === "blue_bottle") return { kind: "bottle", url: svgUrl(bottle(status)) };
-  if (status === "first") return { kind: "bear", url: svgUrl(bearSvg) };
-  if (status === "second") return { kind: "cup", url: svgUrl(cupSvg) };
-  if (status === "both") return { kind: "bearCup", url: svgUrl(bearCupSvg) };
+  if (status === "first") return { kind: "bear", url: bearAsset.url };
+  if (status === "second") return { kind: "cup", url: cupAsset.url };
+  if (status === "both") return { kind: "bearCup", url: bearCupAsset.url };
   return { kind: "cup", url: svgUrl(cupHollowSvg) };
 }
 

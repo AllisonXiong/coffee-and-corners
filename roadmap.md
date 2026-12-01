@@ -38,4 +38,4 @@
 - [ ] Demo mode at ?demo=states with screenshots at world, continent and country zoom
 - [x] Brighter province lines at country zoom; city-name tap adds that city, other taps select the region; border cities matched within their own country (not re-tested at the user's request)
 - [x] Café marker sizes in marker-config.ts, zoom growth, larger tap area, smoother Blue Bottle (not re-tested at the user's request)
-- [ ] Swap in bear.png, cup.png, bear-cup.png for the café icons (waiting on: user to upload the three files)
+- [x] Swap in the uploaded bear.png, cup.png, bear-cup.png as shared café map/card icons, unmodified (not re-tested at the user's request)
