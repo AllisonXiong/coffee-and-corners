@@ -44,18 +44,25 @@ const googleResponse = z.object({ places: z.array(z.object({
 })).default([]) });
 
 export async function fetchGooglePlaces(input: PlacesQuery, key: string): Promise<PlacesReply> {
-  const send = (includeType: boolean) => fetch("https://places.googleapis.com/v1/places:searchText", {
+  const send = (includeType: boolean, restrict = true) => fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST", signal: AbortSignal.timeout(8000),
     headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": PLACES_FIELD_MASK },
-    body: JSON.stringify(placesSearchBody(input, includeType)),
+    body: JSON.stringify(placesSearchBody(input, includeType, restrict)),
   });
   try {
     let response = await send(true);
     // Some deployments reject locality as includedType. This never switches APIs.
     if (response.status === 400 && input.type === "locality") response = await send(false);
     if (!response.ok) return { ok: false, error: "unavailable" };
-    const body = googleResponse.safeParse(await response.json());
+    let body = googleResponse.safeParse(await response.json());
     if (!body.success) return { ok: false, error: "unavailable" };
+    // A strict search inside a region sometimes misses a well-known city; ask once more with a bias instead.
+    if (input.bounds && body.data.places.length === 0) {
+      response = await send(true, false);
+      if (!response.ok) return { ok: false, error: "unavailable" };
+      body = googleResponse.safeParse(await response.json());
+      if (!body.success) return { ok: false, error: "unavailable" };
+    }
     return { ok: true, results: body.data.places.slice(0, PLACES_RESULT_LIMIT).map((place) => ({
       place_id: place.id, name: place.displayName.text, address: place.formattedAddress,
       lat: place.location.latitude, lng: place.location.longitude,

@@ -60,7 +60,12 @@ describe("Google Places search contract", () => {
     const body = placesSearchBody({ ...input, bounds });
     expect(body).toMatchObject({ locationRestriction: { rectangle: {
       low: { latitude: 37, longitude: -91.5 }, high: { latitude: 42.5, longitude: -87.5 } } } });
+    expect(body).toMatchObject({ includedType: "locality", strictTypeFiltering: true });
     expect(body).not.toHaveProperty("locationBias");
+    const second = placesSearchBody({ ...input, bounds }, true, false);
+    expect(second).toMatchObject({ locationBias: { circle: { center: { latitude: 39.75, longitude: -89.5 }, radius: 50000 } } });
+    expect(second).not.toHaveProperty("locationRestriction");
+    expect(placesSearchBody(input)).not.toHaveProperty("strictTypeFiltering");
     expect(placesCacheKey("me", { ...input, bounds })).not.toEqual(placesCacheKey("me", input));
     expect(placesQuerySchema.safeParse({ ...input, bounds: { ...bounds, north: 30 } }).success).toBe(false);
   });

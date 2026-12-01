@@ -4,6 +4,8 @@ export const PLACES_DEBOUNCE_MS = 500;
 export const PLACES_MIN_QUERY_LENGTH = 2;
 export const PLACES_RESULT_LIMIT = 6;
 export const PLACES_BIAS_RADIUS_METERS = 20000;
+/** Google allows at most 50 km for a bias circle. */
+export const PLACES_REGION_BIAS_RADIUS_METERS = 50000;
 export const BLUE_BOTTLE_MATCH_KM = 0.15;
 export const BACKFILL_ROW_LIMIT = 20;
 export const PLACES_FIELD_MASK = "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri";
@@ -37,11 +39,20 @@ export const enrichCitySchema = z.object({
 });
 export type EnrichCityInput = z.infer<typeof enrichCitySchema>;
 
-export function placesSearchBody(input: PlacesQuery, includeType = true) {
+/**
+ * `restrict` only matters with bounds: true keeps results inside the rectangle and to the asked type;
+ * false is the second try when that finds nothing, a bias towards the rectangle's centre instead.
+ */
+export function placesSearchBody(input: PlacesQuery, includeType = true, restrict = true) {
+  const bounds = input.bounds;
   return {
     textQuery: input.query, languageCode: input.lang, pageSize: PLACES_RESULT_LIMIT,
     ...(includeType ? { includedType: input.type } : {}),
-    ...(input.bounds ? {
+    ...(bounds && includeType ? { strictTypeFiltering: true } : {}),
+    ...(bounds && !restrict ? {
+      locationBias: { circle: { center: { latitude: (bounds.south + bounds.north) / 2, longitude: (bounds.west + bounds.east) / 2 },
+        radius: PLACES_REGION_BIAS_RADIUS_METERS } },
+    } : bounds ? {
       locationRestriction: { rectangle: {
         low: { latitude: input.bounds.south, longitude: input.bounds.west },
         high: { latitude: input.bounds.north, longitude: input.bounds.east } } },
