@@ -5,3 +5,4 @@
 - `brand_stores` carries each store's `country`/`country_code`; catalog coordinates for non-US stores come from Google Places matches on name + address, and unmatched stores are left out rather than guessed.
 - Brand strings live in `brand.ts` and feed i18n and route heads; pass plain text to React/TanStack so HTML escaping does not double-encode ampersands.
 - Map title interaction timers and the coffee-note visibility flag live in `brand.ts`; `MapBrandHeader` owns its state and animates only its overlay slot height so tabs follow the title without resizing or rerendering the map.
+- Search/add type whitelists live only in `places-contract.ts` (`placeTypeAllowed`): the server filters Google results with it and the map page re-checks a searched draft before saving; hand-placed cafés carry no types and are exempt.

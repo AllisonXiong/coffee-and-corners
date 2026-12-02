@@ -99,7 +99,7 @@ export function PlacesSearchDialog({ open, onOpenChange, type, center, bias, use
               <Button variant="outline" className="mt-3" onClick={() => { setError(null); void results.refetch(); }}>{t("retry")}</Button>
             </div> : text.trim().length < PLACES_MIN_QUERY_LENGTH ? <p className="py-6 text-center text-sm text-muted-foreground">{t("typeToSearch")}</p>
               : results.isPending || text.trim() !== query ? <p role="status" className="py-6 text-center text-sm text-muted-foreground">{t("searching")}</p>
-                : !results.data?.length ? <p className="py-6 text-center text-sm text-muted-foreground">{t("placesNoResults")}</p>
+                : !results.data?.length ? <p className="py-6 text-center text-sm text-muted-foreground">{t(city ? "placesNoCities" : "placesNoCafes")}</p>
                   : <ul className="space-y-1">{results.data.map((place) => <li key={place.place_id}>
                     <Button variant="plain" size="plain" className="flex w-full flex-col items-start rounded-2xl px-3 py-3 text-left hover:bg-secondary" onClick={() => void run(() => onSelect(place))}>
                       <span className="block font-semibold break-words">{place.name}</span>

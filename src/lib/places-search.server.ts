@@ -4,7 +4,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { countryName, distanceKm } from "@/lib/city-selection";
 import { countryCodeAt } from "@/lib/country-boundaries";
 import {
-  countryFromAddress, placesSearchBody, PLACES_FIELD_MASK, PLACES_RESULT_LIMIT,
+  countryFromAddress, placeTypeAllowed, placesSearchBody, PLACES_FIELD_MASK, PLACES_RESULT_LIMIT,
   type PlacesQuery, type PlacesReply, type EnrichCityInput, type EnrichmentReply,
 } from "@/lib/places-contract";
 
@@ -41,6 +41,7 @@ const googleResponse = z.object({ places: z.array(z.object({
   formattedAddress: z.string().default(""),
   location: z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180) }),
   googleMapsUri: z.string().url().optional(),
+  types: z.array(z.string()).default([]), primaryType: z.string().optional(),
 })).default([]) });
 
 export async function fetchGooglePlaces(input: PlacesQuery, key: string): Promise<PlacesReply> {
@@ -63,9 +64,12 @@ export async function fetchGooglePlaces(input: PlacesQuery, key: string): Promis
       body = googleResponse.safeParse(await response.json());
       if (!body.success) return { ok: false, error: "unavailable" };
     }
-    return { ok: true, results: body.data.places.slice(0, PLACES_RESULT_LIMIT).map((place) => ({
+    // The type whitelist is applied here, on the server, so no caller can receive a school as a city.
+    const allowed = body.data.places.filter((place) => placeTypeAllowed(input.type, { name: place.displayName.text, types: place.types }));
+    return { ok: true, results: allowed.slice(0, PLACES_RESULT_LIMIT).map((place) => ({
       place_id: place.id, name: place.displayName.text, address: place.formattedAddress,
       lat: place.location.latitude, lng: place.location.longitude,
+      types: place.types, primary_type: place.primaryType ?? null,
       maps_url: /^https:\/\/(?:www\.)?google\.com\/maps\//.test(place.googleMapsUri ?? "")
         ? place.googleMapsUri ?? "" : `https://www.google.com/maps/search/?api=1&query_place_id=${encodeURIComponent(place.id)}&query=${encodeURIComponent(place.displayName.text)}`,
     })) };

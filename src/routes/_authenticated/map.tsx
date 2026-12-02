@@ -35,7 +35,7 @@ import type { RegionCity, RegionFeature } from "@/lib/admin-regions";
 import { DEMO_PARAM, withDemoData } from "@/lib/demo-data";
 import { cityResultCandidate, reverseCity } from "@/lib/city-search";
 import { placesErrorKey, usePlacesApi } from "@/lib/places-client";
-import { biasCafeSearch, countryFromAddress, isBlueBottleName, type GooglePlace } from "@/lib/places-contract";
+import { biasCafeSearch, countryFromAddress, isBlueBottleName, placeTypeAllowed, type GooglePlace } from "@/lib/places-contract";
 import { countryCodeAt } from "@/lib/country-boundaries";
 
 const WorldMap = lazy(() => import("@/components/WorldMap"));
@@ -116,6 +116,8 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<DisplayPlace | null>(null);
+  // Google's types for the draft picked from search, checked once more before "Add" writes anything.
+  const draftTypesRef = useRef<{ id: string; types: string[] } | null>(null);
   const [selectedRegion, setSelectedRegion] = useState<RegionFeature | null>(null);
   const [regionCityList, setRegionCityList] = useState<{ regionId: number; cities: RegionCity[] } | null>(null);
   const onRegionCities = useCallback((regionId: number, cities: RegionCity[]) => setRegionCityList({ regionId, cities }), []);
@@ -283,6 +285,7 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
       return;
     }
     const id = `draft:${Date.now()}`;
+    draftTypesRef.current = google ? { id, types: google.types } : null;
     setDraft({
       ...candidate,
       id,
@@ -368,10 +371,12 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
     else openCafeDraft(place);
   }
 
-  function openCafeDraft(place: Omit<NewPlace, "kind">) {
+  function openCafeDraft(place: Omit<NewPlace, "kind">, googleTypes?: string[]) {
     reverseAbortRef.current?.abort();
     setSelectedRegion(null);
     const id = `draft:${Date.now()}`;
+    // Hand-placed cafés carry no Google types and are not restricted.
+    draftTypesRef.current = googleTypes ? { id, types: googleTypes } : null;
     setDraft({
       id, map_id: map.id, kind: "cafe", name: place.name, address: place.address ?? null,
       lat: place.lat, lng: place.lng, country: null, country_code: null,
@@ -402,7 +407,7 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
     }
     openCafeDraft({ name: result.name, address: result.address, lat: result.lat, lng: result.lng,
       brand: blueBottle ? "blue_bottle" : "other", external_id: result.place_id,
-      google_place_id: result.place_id, maps_url: result.maps_url, confidence: blueBottle ? "user_added" : null });
+      google_place_id: result.place_id, maps_url: result.maps_url, confidence: blueBottle ? "user_added" : null }, result.types);
   }
 
   async function addGoogleCity(result: GooglePlace) {
@@ -418,6 +423,15 @@ function SharedMap({ map, members: savedMembers, userId }: { map: MapRow; member
     if (!selected || checkInPending) return;
     const isDraft = selected.id.startsWith("draft:");
     if ((selected.kind !== "city" && !isDraft) || demoBlocked()) return;
+    // Second check before saving: a search result outside this page's type whitelist is never written.
+    const source = draftTypesRef.current;
+    if (isDraft && source?.id === selected.id) {
+      const city = selected.kind === "city";
+      if (!placeTypeAllowed(city ? "locality" : "cafe", { name: selected.name, types: source.types })) {
+        toast.error(t(city ? "placesNoCities" : "notACafe"));
+        return;
+      }
+    }
     setCheckInPending(true);
     try {
       if (selected.kind !== "city") {

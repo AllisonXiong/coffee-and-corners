@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   BACKFILL_ROW_LIMIT, biasCafeSearch, countryFromAddress, isBlueBottleName, placesCacheKey, placesQuerySchema,
-  PLACES_DEBOUNCE_MS, PLACES_MIN_QUERY_LENGTH, PLACES_FIELD_MASK, placesSearchBody,
+  PLACES_DEBOUNCE_MS, PLACES_MIN_QUERY_LENGTH, PLACES_FIELD_MASK, placesSearchBody, placeTypeAllowed,
 } from "@/lib/places-contract";
 import { countryCodeAt } from "@/lib/country-boundaries";
 import { nearbyBlueBottle } from "@/lib/brand-stores";
@@ -9,7 +9,7 @@ import { enrichGoogleCity, fetchGooglePlaces } from "@/lib/places-search.server"
 
 afterEach(() => { vi.unstubAllGlobals(); });
 const input = { query: "Seattle", type: "locality", lang: "en", lat: 47.61, lng: -122.33 } as const;
-const place = (id: string, name: string, country: string) => ({ id, displayName: { text: name },
+const place = (id: string, name: string, country: string, types: string[] = ["locality", "political"]) => ({ id, types, primaryType: types[0], displayName: { text: name },
   formattedAddress: `${name}, WA, ${country}`, location: { latitude: 47.61, longitude: -122.33 },
   googleMapsUri: `https://www.google.com/maps/place/?q=place_id:${id}` });
 
@@ -25,7 +25,7 @@ describe("Google Places search contract", () => {
     expect(placesQuerySchema.safeParse({ ...input, lng: 181 }).success).toBe(false);
   });
   it("uses only the required fields and a 20000 m bias", () => {
-    expect(PLACES_FIELD_MASK).toBe("places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri");
+    expect(PLACES_FIELD_MASK).toBe("places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.types,places.primaryType");
     expect(placesSearchBody(input)).toEqual({ textQuery: "Seattle", languageCode: "en", includedType: "locality", pageSize: 6,
       locationBias: { circle: { center: { latitude: 47.61, longitude: -122.33 }, radius: 20000 } } });
   });
@@ -116,5 +116,35 @@ describe("café search location bias", () => {
   it("recognises Blue Bottle names in local scripts", () => {
     expect(isBlueBottleName("ブルーボトルコーヒー 銀座カフェ")).toBe(true);
     expect(isBlueBottleName("블루보틀 성수 카페")).toBe(true);
+  });
+});
+
+describe("search and add type whitelist", () => {
+  it("keeps cities and provinces on the travel page and drops schools, sights and districts", () => {
+    expect(placeTypeAllowed("locality", { name: "Kyoto", types: ["locality", "political"] })).toBe(true);
+    expect(placeTypeAllowed("locality", { name: "Ontario", types: ["administrative_area_level_1", "political"] })).toBe(true);
+    expect(placeTypeAllowed("locality", { name: "Cook County", types: ["administrative_area_level_2", "political"] })).toBe(true);
+    expect(placeTypeAllowed("locality", { name: "Kyoto University", types: ["university", "point_of_interest"] })).toBe(false);
+    expect(placeTypeAllowed("locality", { name: "Shibuya", types: ["sublocality_level_1", "sublocality", "political"] })).toBe(false);
+  });
+  it("lets city-states through even when their only type is country, but no other country", () => {
+    for (const name of ["Singapore", "Hong Kong", "Macau", "Monaco", "Vatican City"]) {
+      expect(placeTypeAllowed("locality", { name, types: ["country", "political"] })).toBe(true);
+    }
+    expect(placeTypeAllowed("locality", { name: "Japan", types: ["country", "political"] })).toBe(false);
+  });
+  it("keeps coffee places on the coffee page and always lets Blue Bottle through", () => {
+    for (const type of ["coffee_shop", "cafe", "coffee_roastery", "tea_house", "juice_shop", "bakery"]) {
+      expect(placeTypeAllowed("cafe", { name: "Somewhere", types: [type, "food"] })).toBe(true);
+    }
+    expect(placeTypeAllowed("cafe", { name: "Central Hospital", types: ["hospital"] })).toBe(false);
+    expect(placeTypeAllowed("cafe", { name: "ブルーボトルコーヒー 銀座", types: ["store"] })).toBe(true);
+    expect(placeTypeAllowed("cafe", { name: "蓝瓶咖啡", types: [] })).toBe(true);
+  });
+  it("filters on the server, so a school never comes back from a city search", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ places: [
+      place("school", "Seattle High School", "USA", ["school"]), place("city", "Seattle", "USA")] }))));
+    const reply = await fetchGooglePlaces(input, "test-only-credential");
+    expect(reply.ok && reply.results.map((p) => p.place_id)).toEqual(["city"]);
   });
 });

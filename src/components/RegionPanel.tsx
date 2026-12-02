@@ -69,7 +69,7 @@ export function RegionPanel({ region, cities, userId, busy, onPick, onSearchPick
         {searching ? (
           results.isPending ? <p role="status" className="px-3 py-2 text-sm text-muted-foreground">{t("searching")}</p>
           : results.isError ? <p role="alert" className="px-3 py-2 text-sm text-destructive">{t(placesErrorKey(results.error))}</p>
-          : results.data.length === 0 ? <p className="px-3 py-2 text-sm text-muted-foreground">{t("placesNoResults")}</p>
+          : results.data.length === 0 ? <p className="px-3 py-2 text-sm text-muted-foreground">{t("placesNoCities")}</p>
           : <ul>{results.data.map((place) => (
               <li key={place.place_id}>
                 <Button variant="plain" size="plain" type="button" className={row} disabled={busy} onClick={() => onSearchPick(place)}>

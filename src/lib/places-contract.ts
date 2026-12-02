@@ -8,7 +8,7 @@ export const PLACES_BIAS_RADIUS_METERS = 20000;
 export const PLACES_REGION_BIAS_RADIUS_METERS = 50000;
 export const BLUE_BOTTLE_MATCH_KM = 0.15;
 export const BACKFILL_ROW_LIMIT = 20;
-export const PLACES_FIELD_MASK = "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri";
+export const PLACES_FIELD_MASK = "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.types,places.primaryType";
 
 export const placesQuerySchema = z.object({
   query: z.string().trim().min(PLACES_MIN_QUERY_LENGTH).max(200),
@@ -24,7 +24,34 @@ export const placesQuerySchema = z.object({
 }).refine((data) => (data.lat === undefined) === (data.lng === undefined), "Both coordinates are required");
 export const placesRequestSchema = z.union([placesQuerySchema, z.object({ backfill: z.literal(true) })]);
 export type PlacesQuery = z.infer<typeof placesQuerySchema>;
-export type GooglePlace = { place_id: string; name: string; address: string; lat: number; lng: number; maps_url: string };
+export type GooglePlace = {
+  place_id: string; name: string; address: string; lat: number; lng: number; maps_url: string;
+  /** Google 返回的全部类型和主类型，用于搜索过滤和保存前的再次校验。 */
+  types: string[]; primary_type: string | null;
+};
+
+// ───────── 搜索与添加的类型白名单：想放行或收紧，只改这里 ─────────
+/** 旅行页：结果的类型里含有其中任意一个才保留（城市、省/州、市/县级行政区）。学校、医院、商场、景点、街道、sublocality 等都不在内。 */
+export const CITY_ALLOWED_TYPES: readonly string[] = ["locality", "administrative_area_level_1", "administrative_area_level_2"];
+/** 旅行页：城市型国家单独放行。类型是 country 且名称与下面任意一个完全相同（不分大小写）时保留，含中英文写法。 */
+export const CITY_STATE_NAMES: readonly string[] = [
+  "Singapore", "新加坡", "Hong Kong", "香港", "Macau", "Macao", "澳门", "澳門",
+  "Monaco", "摩纳哥", "Vatican City", "梵蒂冈",
+];
+/** 咖啡页：结果的类型里含有其中任意一个才保留。这些名字都在 Google Places (New) 当前的类型表里。 */
+export const CAFE_ALLOWED_TYPES: readonly string[] = ["coffee_shop", "cafe", "coffee_roastery", "tea_house", "juice_shop", "bakery"];
+/** 咖啡页：名称含 Blue Bottle（英、日、韩、中文写法）的结果不看类型，一律放行。 */
+export const CAFE_ALWAYS_ALLOWED_NAME = /blue\s*bottle|ブルーボトル|블루보틀|蓝瓶|藍瓶/i;
+
+/** 一条 Google 结果能不能出现在这个页面的搜索里、能不能被保存。服务端过滤和保存前校验共用这一条规则。 */
+export function placeTypeAllowed(type: "cafe" | "locality", place: { name: string; types: readonly string[] }): boolean {
+  if (type === "cafe") {
+    return CAFE_ALWAYS_ALLOWED_NAME.test(place.name) || place.types.some((t) => CAFE_ALLOWED_TYPES.includes(t));
+  }
+  if (place.types.some((t) => CITY_ALLOWED_TYPES.includes(t))) return true;
+  const name = place.name.trim().toLocaleLowerCase();
+  return place.types.includes("country") && CITY_STATE_NAMES.some((n) => n.toLocaleLowerCase() === name);
+}
 export type PlacesError = "unavailable" | "rate_limited" | "unauthorized" | "forbidden";
 export type PlacesReply = { ok: true; results: GooglePlace[] } | { ok: false; error: PlacesError };
 export type CityEnrichment = {
@@ -68,7 +95,7 @@ export function countryFromAddress(address: string, knownName?: string | null): 
   if (parts.length > 1) return parts.at(-1) ?? "";
   return knownName || (parts[0] ?? "");
 }
-export const isBlueBottleName = (name: string) => /blue\s*bottle|ブルーボトル|블루보틀|蓝瓶|藍瓶/i.test(name);
+export const isBlueBottleName = (name: string) => CAFE_ALWAYS_ALLOWED_NAME.test(name);
 /** 地图放大到这个级别以上，才算“正在看某个具体地方”，在美国境内也用地图中心作搜索偏置。 */
 export const PLACES_LOCAL_BIAS_MIN_ZOOM = 6;
 /** Café search has no default country: bias to the map centre only when it is abroad or zoomed in on one area. */
